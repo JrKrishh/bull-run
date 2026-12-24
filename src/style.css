@@ -104,6 +104,15 @@ td.c { font-variant-numeric: tabular-nums; font-weight: 600; }
 .files { display: grid; grid-template-columns: 250px 1fr 420px; width: 100%; min-height: 0; }
 .files .col { border-width: 0 1px 0 0; border-radius: 0; }
 .files .item { flex-direction: column; align-items: flex-start; gap: 3px; }
+.files .watching .hud.wrap { display: none; }
+.files .col h2:not(:first-child) { margin: 12px 0 4px; } .files h2.them { color: #ffb3ad; } .files h2.us { color: #9adcf5; }
+.files .q { font-size: 20px; } .files .meta { margin-top: 4px; }
+.spot { display: grid; grid-template-columns: 26px 1fr auto; gap: 2px 8px; align-items: center; text-align: left; padding: 7px 8px; border-radius: 7px; border: 1px solid transparent; cursor: pointer; font-size: 14px; }
+.spot small { grid-column: 2 / -1; color: var(--dim); font-size: 12.5px; line-height: 1.5; } .spot small b { color: var(--text); }
+.spot .num { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: #223040; font-size: 11px; } .spot .see { grid-column: 2 / -1; justify-self: start; }
+.spot:hover { border-color: var(--line); } .spot.on { border-color: var(--accent); background: #0f2533; } .spot.on .num { background: var(--text); color: #0b1016; }
+.card.spot { grid-template-columns: auto 1fr; border: 1px solid var(--line); padding: 10px 12px; color: var(--text); } .card.spot span { grid-column: 1 / -1; } .card.spot small { grid-column: 1 / -1; } .card.spot b + small { grid-column: 2; }
+table.mini tr.own td { color: var(--text); font-weight: 700; }
 .hud.wrap { right: 16px; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
 .hud .gap { width: 10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -246,10 +255,11 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .wtop i { font-style: normal; }
 .wcap { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--dim); max-width: 640px; }
 .wcap b { color: var(--text); }
-@media (max-width: 1150px) { .planpage { grid-template-columns: 1fr 460px; } .tabs { overflow-x: auto; } }
+@media (max-width: 1150px) { .planpage { grid-template-columns: 1fr 460px; } .tabs { overflow-x: auto; flex: none; } .files { grid-template-columns: 200px 1fr 340px; } }
 @media (max-width: 860px) {
   body { overflow: auto; } .top { flex-wrap: wrap; gap: 8px; } nav { flex-wrap: wrap; gap: 0; } .navbtn { white-space: nowrap; padding: 6px 9px; }
   .planpage { grid-template-columns: minmax(0, 1fr); } .planpage .stage { height: 60vh; } .planpage .side { overflow: visible; border-left: 0; } .calls { overflow: visible; }
+  .files { display: block; } .files .col { border-width: 0 0 1px; } .files .list { overflow: visible; flex: none; flex-direction: row; flex-wrap: wrap; } .files .list h2 { width: 100%; } .files .item { padding: 6px 9px; } .files .stage { height: 70vh; } .files .side { overflow: visible; border-left: 0; }
   .odds { grid-template-columns: 112px 1fr 40px 84px; }
   .pick { flex-wrap: wrap; right: 16px; } .pick select { max-width: 44vw; } .sheet { padding: 20px 16px; } .sheet .two { grid-template-columns: 1fr; } .sheet .boxes { white-space: normal; }
 }

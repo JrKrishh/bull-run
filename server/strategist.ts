@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import type { Deck, ForecastFile, Index, MapData } from '../src/data.ts';
-import { buildPack, complete, ideaFor, PHASES, plainPlan, problems, search, type Call, type Evidence, type Pack, type Phase, type Plan } from '../src/gameplan.ts';
+import { buildPack, complete, ideaFor, PHASES, plainPlan, problems, search, sortOf, type Call, type Evidence, type Pack, type Phase, type Plan } from '../src/gameplan.ts';
 
 const OUT = path.resolve('local-data'), OLLAMA = process.env.OLLAMA_HOST?.replace(/^(?!http)/, 'http://') ?? 'http://127.0.0.1:11434';
 const read = <T,>(f: string): T => JSON.parse(readFileSync(path.join(OUT, f), 'utf8')) as T;
@@ -169,17 +169,21 @@ export const nameOf = (e: Evidence) => (e.group === 'them' || e.group === 'you' 
 const planFile = (us: string, them: string, map: string, writer: string) => path.join(OUT, 'plans', `${us}-${them}__${map}.${writer}.json`);
 export function savePlan(us: string, them: string, map: string, writer: string, plan: Plan) {
   const file = planFile(us, them, map, writer), K = packFor(us, them, map), calls = plan.calls.map(c => ({ ...c, cites: c.cites.map(id => nameOf(K.evidence.find(e => e.id === id)!)) }));
-  mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ data: dataOf(them, map), plan: { ...plan, calls } }));
+  mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ data: dataOf(them, map), sorts: [...new Set(K.evidence.map(sortOf))], plan: { ...plan, calls } }));
 }
+/** Evidence that was added after the first plans were saved: those files do not say what their writer had seen. */
+const LATER = new Set(['aim', 'way', 'smokeAtk', 'smokeDef', 'stand', 'play:usedAtk', 'play:usedDef', 'play:stillAtk', 'play:stillDef', 'play:backDef']);
 export function planFor(us: string, them: string, map: string, writer: string): Plan | null {
   const K = packFor(us, them, map), file = planFile(us, them, map, writer); if (!existsSync(file)) return null;
-  const { data, plan } = JSON.parse(readFileSync(file, 'utf8')) as { data: string; plan: Plan };
+  const { data, plan, sorts } = JSON.parse(readFileSync(file, 'utf8')) as { data: string; plan: Plan; sorts?: string[] };
   if (data !== dataOf(them, map)) return null;
   const ids = new Map(K.evidence.map(e => [nameOf(e), e.id])); plan.calls = plan.calls.map(c => ({ ...c, cites: c.cites.map(n => ids.get(n) ?? n) }));   // evidence that is gone keeps its name, and the checker drops the call
-  // Checked again on every read: the rules may be stricter than when it was written. A phase left empty gets its built-in calls.
+  // Checked again on every read: the rules may be stricter than when it was written. A phase left empty gets its built-in calls,
+  // and so does evidence its writer had never seen.
   const plain = plainPlan(K).calls.map(c => ({ ...c, plain: true })), calls: Call[] = [];
-  for (const p of Object.keys(PHASES) as Phase[]) { const kept = plan.calls.filter(c => c.phase === p && !problems(K, c).length); calls.push(...(kept.length ? kept : plain.filter(c => c.phase === p))); }
-  return calls.some(c => !c.plain) ? { ...plan, calls, idea: ideaFor(K, plan.idea, calls) } : null;
+  const unseen = (id: string) => { const k = sortOf(K.evidence.find(e => e.id === id)!); return sorts ? !sorts.includes(k) : LATER.has(k); };
+  for (const p of Object.keys(PHASES) as Phase[]) { const kept = plan.calls.filter(c => c.phase === p && !problems(K, c).length); calls.push(...(kept.length ? [...kept, ...plain.filter(c => c.phase === p && c.cites.some(unseen)).map(c => ({ ...c, added: true }))] : plain.filter(c => c.phase === p))); }
+  return calls.some(c => !c.plain) ? { ...plan, calls, idea: ideaFor(K, plan.idea, calls.filter(c => !c.added)) } : null;
 }
 async function handle(req: IncomingMessage, res: ServerResponse) {
   const json = (o: unknown, code = 200) => { res.statusCode = code; res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(o)); };

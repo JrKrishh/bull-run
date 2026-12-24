@@ -25,6 +25,7 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - `prep/plays.ts` — every piece of advice the strategist may give, measured (within match and side, early vs later) and the follow-the-plan test. `rules` / `review`: the same plays as yes-or-no rules, and a team's own record on them (the "Your rounds" tab).
 - `prep/style.ts` — 12 team traits against the map's usual; `lean` learns in date order, `held` checks the claims the app prints. `stands` is set only when that direction came true later.
 - `prep/roles.ts` — who fights first, enters first, comes late, has the Operator, against others on the agent.
+- `prep/positions.ts` + `src/spots.ts` + `src/players.ts` — holds, crosshairs, peeks, smokes, entries per player for both teams (`local-data/spots/<team>__<map>.json`), the wording and what is personal (`personal`), the Players screen. Fights come from `duels`; `forecast.json` has `ways` (how a player fights, checked), `lines` (direction and range from each spot, everybody's fights) and `linesCheck`.
 - `prep/today.ts` + `src/today.ts` + `src/timeout.ts` — the timeout card: how far today's rounds may overrule the plan (`Trust.rule`: all of today, or only the last round; null = never), the rule itself (shared by prep and app), the tab, the replay of a real match and the printed page (`.sheet`, same styles on screen and paper).
 - `prep/moments.ts` + `src/moments.ts` + `src/finder.ts` — "Where are they?": positions each 2 s up to the plant (`local-data/moments/<map>.bin`, 21 bytes a row), the search (shared by the app and its check), the screen. `aim()` opens it on a moment of any watched round. The check is `finder` in `forecast.json`.
 - `src/gameplan.ts` — shared by app and server: evidence list, the plan without AI (`plainPlan`), the checker (`problems`), what sets the opponent apart (`different`), the evidence for a question (`search`).
@@ -36,7 +37,7 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - `src/` — Vite + TypeScript app, no framework. `mapview.ts` draws the map, `replay.ts` interpolates
   positions, `habits.ts` counts the evidence, `srs.ts` profiles + Leitner boxes (localStorage), `drill.ts` one drill,
   `matchday.ts` the before/after test (the deck's latest `held` games are never in practice),
-  `players.ts` player files, `reads.ts` + `tendencies.ts` the user's own reads and the model table, `main.ts` the rest.
+  `reads.ts` + `tendencies.ts` the user's own reads and the model table, `main.ts` the rest.
 
 ## Rules learned on 24 Dec
 - The AI reads `Evidence.brief` (no numbers); the app prints `Evidence.text`. Never let the model be the source of a number.
@@ -48,6 +49,10 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - A trade is likelier with a teammate close, but winning more rounds with it is not proven: never list it under "works".
 - Today's rounds beat the plan only for traps and the Operator. Never tell a coach to follow the site, fakes, lurks or first fights of the current match, and never say a timeout wins the next round.
 - Never guess the site from where defenders stand: the nearest site is a better guess. Hidden defenders are only a hint.
+- Set-up, first smoke spot and place in their own hit are personal habits. Crosshair direction, peeks, entries, defensive holds and after-plant spots follow the map: show the count and the usual, never a forecast for the player, and never call a spot the best one.
+- There is no crosshair track and no smoke landing in GRID. Never write as if there were.
+- A name in the evidence can look like advice ("rushia" is not "rush"): run the checker over every built-in plan after changing `TESTED` or a wording.
+- Saved AI plans do not know later evidence. `planFor` adds the built-in calls for it, marked `added`: a plan stores the kinds it was written from (`sorts`); `LATER` stands in for plans saved before that existed.
 - "Hit fast after the first kill" looks strong (+9 to +11 points) but is not fair evidence: teams that lose the next fight never reach a site. Do not add it to `PLAYS` without a fair comparison.
 - A team that was slow to hit is not slow later: only "sooner" may be said.
 - Players are "they" in every text: this data is largely Game Changers.

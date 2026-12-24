@@ -12,6 +12,7 @@ import { esc, h } from './ui.ts';
 /** Which part of the round shows it, in ms: from, to. */
 function part(kind: string, r: { plant: { t: number } | null; len: number }, end: number, at?: number): [number, number] {
   if (kind === 'broke') return at ? [at - 12000, Math.min(end, at + 12000)] : [(r.plant?.t ?? 0) - 6000, Math.min(end, (r.plant?.t ?? 0) + 30000)];   // a hit, or a retake
+  if (/^(?:moment|stand|smoke)/.test(kind)) return [(at ?? 0) - 6000, Math.min(end, (at ?? 0) + 5000)];
   if (kind === 'like') return [at! - 3000, Math.min(end, at! + 25000)];
   if (kind === 'trap') return [-25000, 6000];
   if (kind === 'start') return [-6000, 9000];
@@ -44,7 +45,7 @@ export function watch(view: MapView, stage: HTMLElement, deck: From, ev: Shown, 
     for (const c of r.casts) { const age = t - c.t; if (age < 0 || age > 3000 || c.sl === 'PASSIVE') continue; const col = players[c.s]?.us ? color : other; view.arrow(c.x, c.y, c.dx, c.dy, col, 5, 1 - age / 3000); if (players[c.s]?.us) { const [x, y] = view.toScreen(c.x, c.y); view.note(x + 12, y + 12, abilityName(c.ab), col, Math.max(0.25, 1 - age / 3000)); } }
     for (const k of r.kills) if (k.t <= t) view.cross(k.vx, k.vy, players[k.v]?.us ? color : other, 5);
     if (r.plant && t >= r.plant.t) view.pin(r.plant.x, r.plant.y, COLORS.good, `SPIKE ${nearest(view.m.callouts.filter(c => / Site$/.test(c.name)), r.plant.x, r.plant.y)?.sup ?? ''}`);
-    const who = /^(?:op|start|trap|job)$/.test(kind) ? ev.key.split(':')[kind === 'job' ? 2 : 1] : '';
+    const who = /^(?:op|start|trap|job|moment|stand|smokeAtk|smokeDef)$/.test(kind) ? ev.key.split(':')[kind === 'job' ? 2 : 1] : '';
     for (const p of playersAt({ players, snaps: r.snaps, kills: r.kills }, t)) if (p.alive) { const q = players[p.s]; view.dot(p.x, p.y, q.us ? color : other, agentTag(q.agent), { ring: who && q.us && q.name === who ? '#fff' : undefined, dim: !q.us }); }
     clock.textContent = t < 0 ? `-${fmtTime(-t)}` : fmtTime(r.plant && t >= r.plant.t ? r.plant.t + 45000 - t : 100000 - t);
   };

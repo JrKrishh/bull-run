@@ -31,8 +31,8 @@ export interface Drill {
 /** What to expect from a habit: `k` of `n` rounds so far, `p` next match, `usual` for any team in the same spot. */
 export interface Expect { out: string; k: number; n: number; maps: number; p: number; usual: number }
 export interface Habit extends Expect {
-  kind: 'look' | 'buy' | 'route' | 'hold' | 'op' | 'start' | 'trap'; who?: string; what: string; x: number; y: number;
-  seen: [number, number, number, number][];                          // rounds it happened in, newest first: [index into games, round, x, y]
+  kind: 'look' | 'buy' | 'route' | 'hold' | 'op' | 'start' | 'trap' | 'smokeAtk' | 'smokeDef' | 'stand'; who?: string; what: string; x: number; y: number;
+  seen: [number, number, number, number, number?][];                 // rounds it happened in, newest first: [index into games, round, x, y, ms if it has a moment]
   before: Expect | null; then: { hit: number; of: number } | null;   // what was expected before their latest `held` games, and what they did
 }
 export type Trait = 'hitTime' | 'atkUtil' | 'defUtil' | 'operator' | 'lurk' | 'earlyAtk' | 'earlyDef' | 'force' | 'save' | 'tradeAtk' | 'arrive' | 'push';
@@ -47,9 +47,19 @@ export interface Deck {
   roles: { job: Job; who: string; agent: string; p: number; any: number; n: number; seen: [number, number, number, number][] }[];   // players who do a job more than an even share
   review: { id: string; kept: number; n: number; usual: number; lost: [number, number, number, number, number][] }[];               // their own rounds against the plays that work; lost: [index into games, round, x, y, hit at ms]
   today: { plan: Record<string, number>; games: { before: Record<string, number>; tape: [number, 'atk' | 'def', string[]][] }[] };   // for the timeout card: how often to expect each thing, and what was seen in each full-buy round of `games`
+  ways: (Way & { who: string })[];       // how their players fight and smoke, where it is clearly not like others
   hits: [number, number, number, string, string][];                  // [index into games, round, seconds in, site, buy]
   roster: { name: string; agent: string }[];
 }
+/** Where a player holds, aims, peeks, smokes, enters and stands (prep/positions.ts). m: metres to the enemy [short, middle, long]; spread: 1 always the same direction; t: seconds into the round; usual: how often any player is there. */
+export type Step = 'start' | 'smoke' | 'aim' | 'peek' | 'enter' | 'hit' | 'post';
+export interface SpotRow { out: string; to?: string; k: number; usual: number; x: number; y: number; tx?: number; ty?: number; m?: [number, number, number]; spread?: number; t?: number; seen: [number, number, number, number, number][] }
+export interface SpotGroup { step: Step; what: string; n: number; rows: SpotRow[]; areas?: [string, number][] }   // areas: where their fights went, from anywhere
+export type WayId = 'peekAtk' | 'peekDef' | 'rangeAtk' | 'rangeDef' | 'aloneAtk' | 'aloneDef' | 'usedAtk' | 'usedDef' | 'smokeAtk' | 'smokeDef';
+export interface Way { id: WayId; value: number; usual: number; rounds: number; stands: 'high' | 'low' | null }
+export interface PlayerSpots { name: string; agent: string; atk: SpotGroup[]; def: SpotGroup[]; ways: Way[] }
+/** From a spot, where fights usually go, any player. */
+export interface Line { to: string; p: number; n: number; m: [number, number, number]; x: number; y: number; tx: number; ty: number }
 export interface TeamEntry {
   id: string; name: string; events: string[]; games: number;
   maps: Record<string, { games: number; used: number; held: number; site: number; op: number; trap: number; next: number; aim: number; last: string }>;
@@ -79,8 +89,8 @@ export const loadTeamFile = (teamId: string, map: string) => get<TeamFile>(`/loc
 export interface Reliability { from: number; claims: number; rounds: number; said: number; was: number }
 export interface Over { claims: number; rounds: number; said: number; was: number }
 /** Advice that was measured on every round before it may be given (prep/plays.ts). Points are the change in the chance to win the round. */
-export interface Play { id: string; side: 'atk' | 'def'; at: 'hit' | 'plant' | 'early' | 'first'; name: string; step: string; outcome?: 'traded'; early: number; late: number; seEarly: number; seLate: number; n: number; verdict: 'holds' | 'unproven' | 'nothing'; won?: { early: number; late: number } }
-export interface Follow { side: 'atk' | 'def'; at: 'hit' | 'plant' | 'early' | 'first'; plays: string[]; rounds: number; most: number; least: number; points: number; se: number }
+export interface Play { id: string; side: 'atk' | 'def'; at: 'hit' | 'plant' | 'early' | 'first' | 'duel'; name: string; step: string; outcome?: 'traded' | 'fight'; early: number; late: number; seEarly: number; seLate: number; n: number; verdict: 'holds' | 'unproven' | 'nothing'; won?: { early: number; late: number } }
+export interface Follow { side: 'atk' | 'def'; at: 'hit' | 'plant' | 'early' | 'first' | 'duel'; plays: string[]; rounds: number; most: number; least: number; points: number; se: number }
 export interface ForecastFile {
   habits: Record<Habit['kind'] | 'all', { raw: Reliability[]; ours: Reliability[]; rawOver70: Over; oursOver70: Over }>;
   style: Record<Trait, Record<'high' | 'low', { said: number; was: number; rounds: number; holds: boolean }>>;   // how far from the usual teams were said to be, and were
@@ -90,6 +100,8 @@ export interface ForecastFile {
   advice: { plays: Play[]; follow: Follow[] } | null;
   today: { kinds: Record<'trap' | 'op' | 'opAtk' | 'site' | 'fake' | 'split' | 'lurk' | 'first' | 'opSpot', Trust>; pause: Record<'early' | 'late', { points: number; se: number }> & { n: number } };
   finder: Record<'atk' | 'def', Record<'others' | 'site', { usual: number; near: number; search: number; said: number; n: number }>> | null;   // how often "Where are they?" was right, against two simple guesses (prep/moments.ts)
+  ways: Record<WayId, Record<'high' | 'low', { said: number; was: number; rounds: number; holds: boolean }>>;
+  lines: Record<string, Record<'atk' | 'def', Record<string, Line>>>; linesCheck: { fights: number; said: number; came: number };   // map > side > callout
 }
 /** How far today's rounds may be trusted over the plan (prep/today.ts). rule: how it does that (src/today.ts); null: today says nothing. */
 export interface Trust {
@@ -98,6 +110,7 @@ export interface Trust {
 }
 export const loadForecast = () => get<ForecastFile>('/local-data/forecast.json');
 export const loadModel = () => get<any>('/local-data/model.json');
+export const loadSpots = (teamId: string, map: string) => get<{ players: PlayerSpots[] }>(`/local-data/spots/${teamId}__${map}.json`);
 export const loadDeck = (teamId: string, map: string) => get<Deck>(`/local-data/decks/${teamId}__${map}.json`);
 
 const pos = new Map<string, Promise<Moments>>();

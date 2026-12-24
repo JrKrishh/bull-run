@@ -2,6 +2,7 @@
 // data. Each play is compared inside the same match and side, with players alive, money and time held equal, once on the
 // early matches and once on the later ones. It "holds" only when both agree. Advice that fails is kept, and shown as thrown out.
 import type { GameRef } from './predict.ts';
+import { duels, type Side } from './positions.ts';
 import { deathTime, econ, lookOf, nearest, posNear, sitesOf, traps, utilityToward, type Callout } from './round.ts';
 import { attackPlan } from './strategy.ts';
 
@@ -10,8 +11,8 @@ const m = (p: P, q: P) => Math.hypot(p[0] - q[0], p[1] - q[1]) / 100;
 const share = (l: P[], f: (p: P) => boolean) => (l.length ? l.filter(f).length / l.length : 0);
 /** One moment of one round: `g` match and side (the comparison group), `win` for the attack, `c` what is held equal, `x` the plays. */
 export interface Row { g: string; gi: number; n: number; p?: P; map: string; atk: string; def: string; early: boolean; win: number; c: number[]; x: Record<string, number | null>; y?: number }
-export type Moment = 'hit' | 'plant' | 'early' | 'first';
-export interface PlayDef { id: string; side: 'atk' | 'def'; at: Moment; name: string; step: string; outcome?: 'traded' }
+export type Moment = 'hit' | 'plant' | 'early' | 'first' | 'duel';
+export interface PlayDef { id: string; side: 'atk' | 'def'; at: Moment; name: string; step: string; outcome?: 'traded' | 'fight' }
 
 export const PLAYS: PlayDef[] = [
   { id: 'angles', side: 'atk', at: 'hit', name: 'Come at the site from more than one side', step: 'each 90° between your first and last angle' },
@@ -25,6 +26,8 @@ export const PLAYS: PlayDef[] = [
   { id: 'offTrap', side: 'atk', at: 'hit', name: 'Avoid the site with their traps', step: 'compared with the trapped site' },
   { id: 'opUtil', side: 'atk', at: 'early', name: 'Use utility on their Operator in the first 12 s', step: 'compared with not' },
   { id: 'tradeAtk', side: 'atk', at: 'first', name: 'Keep a teammate within 10 m of whoever goes in first', step: 'a first death traded within 5 s, compared with nobody that close', outcome: 'traded' },
+  { id: 'usedAtk', side: 'atk', at: 'duel', name: 'Attacking, use an ability on them just before the first fight', step: 'one toward the enemy in the 3.5 s before, compared with none: chance to win the fight', outcome: 'fight' },
+  { id: 'stillAtk', side: 'atk', at: 'duel', name: 'Attacking, stand still for the first fight', step: 'compared with walking into it' },
   { id: 'out', side: 'atk', at: 'plant', name: 'Play the planted spike from 15 m or more', step: 'everybody, compared with nobody' },
   { id: 'near', side: 'def', at: 'hit', name: 'Have one more defender close when they arrive', step: 'each defender more within 25 m of the site' },
   { id: 'arrive', side: 'def', at: 'hit', name: 'Save utility for the moment they arrive', step: 'each ability used toward the site as they arrive' },
@@ -33,18 +36,21 @@ export const PLAYS: PlayDef[] = [
   { id: 'rotate', side: 'def', at: 'early', name: 'Move people early to the site you expect', step: 'each defender more there ten seconds after the read' },
   { id: 'push', side: 'def', at: 'early', name: 'Push up on them early', step: 'each defender within 25 m of them at 0:12' },
   { id: 'tradeDef', side: 'def', at: 'first', name: 'Keep a teammate within 10 m of whoever fights first', step: 'a first death traded within 5 s, compared with nobody that close', outcome: 'traded' },
+  { id: 'usedDef', side: 'def', at: 'duel', name: 'Defending, use an ability on them just before the first fight', step: 'one toward the enemy in the 3.5 s before, compared with none' },
+  { id: 'stillDef', side: 'def', at: 'duel', name: 'Defending, stand still and let them walk into the first fight', step: 'compared with walking into it' },
+  { id: 'backDef', side: 'def', at: 'duel', name: 'Fight from a new spot after you showed one', step: '8 m or more from every earlier fight of the half, compared with the same spot' },
   { id: 'retake', side: 'def', at: 'plant', name: 'Start the retake inside 20 s', step: 'compared with a later first fight' },
   { id: 'closer', side: 'def', at: 'plant', name: 'Have one more defender close at the plant', step: 'each defender within 30 m of the spike' },
 ];
 
 export function measure(games: GameRef[], callouts: Map<string, Callout[]>, split = 0.7): Record<Moment, Row[]> {
-  const rows: Record<Moment, Row[]> = { hit: [], plant: [], early: [], first: [] };
+  const rows: Record<Moment, Row[]> = { hit: [], plant: [], early: [], first: [], duel: [] };
   // Records kept from earlier matches only: where teams go after a look, and how sites were attacked.
   const go = new Map<string, Record<string, number>>(), rec = new Map<string, [number, number]>();
   const rate = (k: string) => rec.get(k) ?? [0, 0];
   games.forEach((ref, gi) => {
     const g = ref.load(), cs = callouts.get(g.map); if (!cs?.length) return;
-    const sites = sitesOf(cs), early = gi / games.length < split, later: (() => void)[] = [];
+    const sites = sitesOf(cs), early = gi / games.length < split, later: (() => void)[] = [], fought = new Map<number, [number, number, number][]>();
     for (const r of g.rounds) {
       const A = g.players.flatMap((p, i) => (p.team === r.atk ? [i] : [])), D = g.players.flatMap((p, i) => (p.team !== r.atk ? [i] : []));
       if (!r.win || A.length !== 5 || D.length !== 5) continue;
@@ -54,6 +60,12 @@ export function measure(games: GameRef[], callouts: Map<string, Callout[]>, spli
       const used = (ss: number[], to: string, a: number, b: number) => r.casts.filter(c => { if (!ss.includes(c.s) || c.sl === 'PASSIVE' || c.t < a || c.t >= b) return false; const h = Math.hypot(c.dx, c.dy) || 1; return nearest(cs, c.x + (c.dx / h) * 1500, c.y + (c.dy / h) * 1500).sup === to; }).length;
       const op = D.find(s => r.gun[s] === 'operator'), site = sites.find(s => s.sup === ap.site), k1 = r.kills.find(k => k.k >= 0 && k.v >= 0 && D.includes(k.k) !== D.includes(k.v));
 
+      // Fights while everybody is still alive: who stood, who walked, and whose ability came first.
+      for (const d of duels(r, A, D, fought)) if (d.first && d.won) {
+        const still = (q: Side) => (q.move ? (q.move === 'hold' ? 1 : 0) : null), gun = (f: (q: Side) => boolean) => (f(d.a) ? 1 : 0) - (f(d.b) ? 1 : 0);
+        rows.duel.push({ ...row, c: [money, d.t / 30000, d.d / 10, gun(q => q.rifle), gun(q => q.sniper), Math.min(20, d.a.mate ?? 20) / 10, Math.min(20, d.b.mate ?? 20) / 10], y: d.won === 'a' ? 1 : 0,
+          x: { usedAtk: d.a.used ? 1 : 0, stillAtk: still(d.a), usedDef: d.b.used ? 1 : 0, stillDef: still(d.b), backDef: d.b.back == null ? null : d.b.back ? 0 : 1 } });
+      }
       if (full && site && ap.t != null && ap.t >= 8000) {
         const t = ap.t, st: P = [site.x, site.y], a = alive(A, t), d = alive(D, t), pa = pos(a, t), pd = pos(d, t);
         if (pa.length === a.length && pd.length === d.length && a.length >= 3 && d.length) {

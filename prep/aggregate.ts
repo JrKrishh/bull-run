@@ -2,6 +2,7 @@
 //   local-data/maps/<map>.json          walkable raster drawn from where pros stood + callout names
 //   local-data/decks/<team>__<map>.json drills (real rounds, trimmed) + habit counts for one team on one map
 //   local-data/moments/<map>.json, .bin where everybody stood each 2 s of every round, for "Where are they?"
+//   local-data/spots/<team>__<map>.json where each player holds, aims, peeks, smokes, enters and stands after a plant
 //   local-data/index.json               teams, maps, counts
 // All of it is derived from licensed GRID data: never commit local-data/.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -10,6 +11,7 @@ import type { Game } from './extract.ts';
 import { forecast, heldGames, TEAMWIDE, type Habit } from './forecast.ts';
 import { checkFinder, moments, writeMoments } from './moments.ts';
 import { judge, measure, review, rules } from './plays.ts';
+import { positions, writeSpots, type PlayerSpots } from './positions.ts';
 import { listGames, predict } from './predict.ts';
 import { CELL, econ, landing, loadCallouts, lookOf, nearest, opFight, sitePause, sitesOf, transforms, traps, trim, utilityToward } from './round.ts';
 import { attackPlan } from './strategy.ts';
@@ -87,8 +89,8 @@ export async function aggregate(out: string) {
   const pred = await predict(out);
   // What each habit is worth next match, how each team plays, and which advice works. All checked on later matches.
   const games = listGames(out), spots = moments(games, callouts, m => rasters.get(m)?.b); writeMoments(out, spots);
-  const next = forecast(games, callouts, rasters), rows = measure(games, callouts), style = styles(games, callouts, rows), who = roles(games, callouts), record = review(rows), advice = judge(rows), live = today(games, callouts), at = new Map(games.map((g, i) => [g.id!, i]));
-  writeFileSync(path.join(out, 'forecast.json'), JSON.stringify({ habits: next.metrics, style: style.held, roles: who.held, routes: next.routes, advice, rules: advice ? rules(rows) : [], today: live.file, finder: checkFinder(spots, callouts) }));
+  const next = forecast(games, callouts, rasters), rows = measure(games, callouts), style = styles(games, callouts, rows), who = roles(games, callouts), record = review(rows), advice = judge(rows), live = today(games, callouts), stand = positions(games, callouts), at = new Map(games.map((g, i) => [g.id!, i]));
+  writeFileSync(path.join(out, 'forecast.json'), JSON.stringify({ habits: next.metrics, style: style.held, roles: who.held, routes: next.routes, advice, rules: advice ? rules(rows) : [], today: live.file, finder: checkFinder(spots, callouts), ways: stand.held, lines: stand.lines, linesCheck: stand.check }));
   /** Only today's roster: a habit of a player who left says nothing about the next match. */
   const named = (teamId: string, h: Habit) => {
     const { id, ...rest } = h; if (TEAMWIDE.has(h.kind)) return [{ ...rest, what: id }];
@@ -158,6 +160,8 @@ export async function aggregate(out: string) {
     }
     deck.roles = deck.roster.flatMap((p: any) => who.of(ids.get(p.name)!, p.name, p.agent, map, back)); deck.review = record(teamId, map, back);
     deck.today = live.of(teamId, map, deck.games.map((q: any) => `${q.seriesId}-${q.gameNumber}`));
+    const each: PlayerSpots[] = deck.roster.map((p: any) => stand.of(ids.get(p.name)!, p.name, p.agent, key, back)); writeSpots(out, key, each);
+    deck.ways = each.flatMap(p => p.ways.filter(w => w.stands).map(w => ({ who: p.name, ...w })));
     writeFileSync(path.join(decksDir, `${teamId}__${map}.json`), JSON.stringify(deck));
     const count = (t: string) => deck.drills.filter((d: any) => d.type === t && d.game >= deck.held).length;   // for practice
     if (!teamMaps.has(teamId)) teamMaps.set(teamId, {});

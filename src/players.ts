@@ -1,10 +1,15 @@
-// Player files: one opponent player on one map. Where they go, which way they shoot, where they die, how they do
-// with each gun, and what the team tends to run. Click the map to ask "if they are here, what next?".
-import { angDiff, loadMap, loadModel, loadTeamFile, nearest, titleCase, type GunRow, type PlayerFile, type TeamFile } from './data.ts';
+// Players: both teams on one map, all five or one of them. Step by step: where they set up, aim, peek, smoke, go in and
+// stand after a plant, each spot one click from the rounds behind it. "Movement and guns" has the older view of one
+// player: where they go and die, their guns, and what the team runs. There, click the map: "if they are here, what next?".
+import { angDiff, loadDeck, loadForecast, loadIndex, loadMap, loadModel, loadSpots, loadTeamFile, nearest, titleCase, type Deck, type GunRow, type PlayerFile, type PlayerSpots, type SpotGroup, type SpotRow, type Step, type TeamFile } from './data.ts';
 import { COLORS, MapView } from './mapview.ts';
+import { settle } from './plan.ts';
+import { agentTag } from './replay.ts';
+import { best, forecastOf, groupName, LIMITS, personal, rowText, STEPS, waysOf, WHAT, type Side } from './spots.ts';
 import { app, esc, h, pct, running, sel } from './ui.ts';
+import { watch } from './watch.ts';
 
-const state = { player: '', side: 'atk' as 'atk' | 'def', layers: new Set(['moves', 'aim']), time: 0, econ: 'all' };
+const state = { whose: 'them' as 'them' | 'us', player: '', step: 'start' as Step | 'files', site: '', row: 0, side: 'def' as Side, layers: new Set(['moves', 'aim']), time: 0, econ: 'all' };
 const TIMES: [string, number, number][] = [['Any time', 0, 1e9], ['First 15 s', 0, 15000], ['15–35 s', 15000, 35000], ['After 35 s', 35000, 1e9]];
 
 export function gunVerdict(rows: GunRow[], rifle: { better: string; sure: number } | null): string {
@@ -17,20 +22,20 @@ export function gunVerdict(rows: GunRow[], rifle: { better: string; sure: number
   return parts.join(' ') || 'Too few fights to say anything about guns.';
 }
 
+type Team = { deck: Deck; file: TeamFile; players: PlayerSpots[]; color: string };
 export async function showPlayers() {
-  if (!sel.team || !sel.map) { app.replaceChildren(h('<div class="empty">Pick an opponent and map on the Game plan screen first.</div>')); return; }
-  const [file, map, model] = await Promise.all([loadTeamFile(sel.team, sel.map), loadMap(sel.map), loadModel().catch(() => null)]);
-  if (!file.players.some(p => p.id === state.player)) state.player = file.players[0].id;
+  const index = await loadIndex().catch(() => null); if (!index) { app.replaceChildren(h('<div class="empty">No data yet. See the README for the build.</div>')); return; }
+  const { us, them } = settle(index), get = async (id: string, color: string): Promise<Team> => { const [deck, file, s] = await Promise.all([loadDeck(id, sel.map), loadTeamFile(id, sel.map), loadSpots(id, sel.map)]); return { deck, file, players: s.players, color }; };
+  const [map, model, F, theirs, ours] = await Promise.all([loadMap(sel.map), loadModel().catch(() => null), loadForecast(), get(them.id, COLORS.them), us.maps[sel.map] ? get(us.id, COLORS.accent) : null]);
+  if (!ours) state.whose = 'them';
   const el = h(`<div class="screen files">
-    <section class="col"><h2>Players · ${titleCase(sel.map)}</h2><div class="list" id="who2"></div></section>
-    <div class="stage"><canvas class="picking"></canvas>
-      <div class="hud wrap" id="tools"></div>
-      <div class="legend"><span id="ask">Click the map: if they are here, what next?</span></div></div>
+    <section class="col"><h2>${titleCase(sel.map)}</h2><div class="list" id="who2"></div></section>
+    <div class="stage"><canvas class="picking"></canvas><div class="hud wrap" id="tools"></div><div class="legend"><span id="ask"></span></div></div>
     <aside class="side" id="info"></aside></div>`);
   app.replaceChildren(el);
-  const view = new MapView(el.querySelector('canvas')!, map);
-  let q: { x: number; y: number } | null = null;
-  const P = () => file.players.find(p => p.id === state.player)!, S = () => P().sides[state.side];
+  const stage = el.querySelector<HTMLElement>('.stage')!, view = new MapView(el.querySelector('canvas')!, map), side$ = el.querySelector('#info')!; let q: { x: number; y: number } | null = null, stop: (() => void) | null = null;
+  const T = () => (state.whose === 'us' && ours ? ours : theirs), one = () => T().players.find(p => p.name === state.player) ?? null;
+  const P = () => T().file.players.find(p => p.name === state.player) ?? T().file.players[0], S = () => P().sides[state.side];
 
   const near = () => {
     if (!q) return null;
@@ -40,9 +45,26 @@ export async function showPlayers() {
     return { ms, fights, to: [...to].sort((x, y) => y[1] - x[1]) };
   };
 
+  // ---------- The map ----------
+  const sites = () => [...new Set(T().players.flatMap(p => p[state.side].filter(g => g.step === state.step && /^[A-C]$/.test(g.what)).map(g => g.what)))].sort();
+  /** One spot: a place, a crosshair or a way. */
+  const spot = (r: SpotRow, col: string, a: number) => {
+    const step = state.step, dist = r.tx == null ? 0 : Math.hypot(r.tx - r.x, r.ty! - r.y) / 100, ang = r.tx == null ? 0 : Math.atan2(r.ty! - r.y, r.tx - r.x);
+    if (step === 'aim') view.wedge(r.x, r.y, ang, 8 + 30 * (1 - (r.spread ?? 1)), r.m![2], col, 0.42 * a);
+    if (step === 'peek' || step === 'enter') view.line(r.x, r.y, r.tx!, r.ty!, col, 3.5, 0.9 * a, true);
+    if (step === 'smoke' && dist) view.arrow(r.x, r.y, Math.cos(ang), Math.sin(ang), col, 9, 0.9 * a);
+  };
+  const names: [number, number][] = [];
+  const label = (x: number, y: number, text: string, col: string) => { let [sx, sy] = view.toScreen(x, y); sx += 13; while (names.some(n => Math.abs(n[0] - sx) < 70 && Math.abs(n[1] - sy) < 12)) sy += 12; names.push([sx, sy]); view.note(sx, sy, text, col); };
   const draw = () => {
+    if (stop) return; view.drawBase(); names.length = 0; const t = T(), p = one();
+    if (state.step === 'files') { drawFiles(); return; }
+    if (!p) { for (const x of t.players) { const b = best(x, state.side, state.step, state.site); if (b) spot(b.r, t.color, 1); } for (const x of t.players) { const b = best(x, state.side, state.step, state.site); if (b) { view.dot(b.r.x, b.r.y, t.color, agentTag(x.agent)); label(b.r.x, b.r.y, x.name, '#e8eef5'); } } return; }
+    const rows = list(p); rows.forEach(({ r }, i) => { if (i !== state.row) spot(r, t.color, 0.35); }); rows.forEach(({ r }, i) => { if (i !== state.row) view.dot(r.x, r.y, t.color, String(i + 1), { alpha: 0.45 }); });
+    const on = rows[state.row]; if (!on) return; spot(on.r, t.color, 1); view.heat(on.r.seen.map(s => ({ x: s[2], y: s[3] })), t.color, 1.6); view.dot(on.r.x, on.r.y, t.color, String(state.row + 1), { ring: '#fff', r: 11 }); label(on.r.x, on.r.y, on.r.out, '#e8eef5');
+  };
+  const drawFiles = () => {
     const s = S(), [, a, b] = TIMES[state.time], n = near();
-    view.drawBase();
     if (n) {
       for (const m of n.ms) view.line(m[1], m[2], m[3], m[4], COLORS.accent, 1.5, 0.55, true);
       for (const f of n.fights) view.line(f[0], f[1], f[2], f[3], COLORS.them, 1.5, 0.5, true);
@@ -58,31 +80,63 @@ export async function showPlayers() {
     if (state.layers.has('deaths')) for (const d of s.deaths) { view.line(d[2], d[3], d[0], d[1], COLORS.us, 1, 0.35, true); view.cross(d[0], d[1], COLORS.us, 4); }
   };
 
+  // ---------- The words ----------
+  const list = (p: PlayerSpots): { g: SpotGroup; r: SpotRow }[] => p[state.side].filter(g => g.step === state.step && (!state.site || g.what === state.site || !/^[A-C]$/.test(g.what))).flatMap(g => g.rows.map(r => ({ g, r })));
   const tools = () => {
-    const t = el.querySelector('#tools')!;
-    t.innerHTML = `${(['atk', 'def'] as const).map(k => `<button class="chip ${state.side === k ? 'on' : ''}" data-side="${k}">${k === 'atk' ? 'Attack' : 'Defense'}</button>`).join('')}<span class="gap"></span>
-      ${[['moves', 'Movement'], ['aim', 'Aim'], ['deaths', 'Deaths']].map(([k, n]) => `<button class="chip ${state.layers.has(k) ? 'on' : ''}" data-layer="${k}">${n}</button>`).join('')}<span class="gap"></span>
-      ${TIMES.map(([n], i) => `<button class="chip ${state.time === i ? 'on' : ''}" data-time="${i}">${n}</button>`).join('')}${q ? '<button class="chip clear" data-clear>Clear pin</button>' : ''}`;
+    const t = el.querySelector('#tools')!, chip = (on: boolean, data: string, text: string) => `<button class="chip ${on ? 'on' : ''}" ${data}>${text}</button>`, files = state.step === 'files';
+    t.innerHTML = `${(['def', 'atk'] as const).map(k => chip(state.side === k, `data-side="${k}"`, k === 'atk' ? 'Attack' : 'Defense')).join('')}<span class="gap"></span>${STEPS[state.side].map(([k, n]) => chip(state.step === k, `data-step="${k}"`, n)).join('')}<span class="gap"></span>${chip(files, 'data-step="files"', 'Movement and guns')}
+      ${!files && sites().length > 1 ? `<span class="gap"></span>${sites().map(s => chip(state.site === s, `data-site="${s}"`, s)).join('')}` : ''}
+      ${files ? `<span class="gap"></span>${[['moves', 'Movement'], ['aim', 'Aim'], ['deaths', 'Deaths']].map(([k, n]) => chip(state.layers.has(k), `data-layer="${k}"`, n)).join('')}<span class="gap"></span>${TIMES.map(([n], i) => chip(state.time === i, `data-time="${i}"`, n)).join('')}${q ? '<button class="chip clear" data-clear>Clear pin</button>' : ''}` : ''}`;
     t.querySelectorAll<HTMLButtonElement>('button').forEach(b => (b.onclick = () => {
-      if (b.dataset.side) state.side = b.dataset.side as 'atk' | 'def';
+      if (b.dataset.side) { state.side = b.dataset.side as Side; if (state.step !== 'files' && !STEPS[state.side].some(([k]) => k === state.step)) state.step = STEPS[state.side][0][0]; }
+      if (b.dataset.step) state.step = b.dataset.step as Step | 'files';
       if (b.dataset.layer) state.layers.has(b.dataset.layer) ? state.layers.delete(b.dataset.layer) : state.layers.add(b.dataset.layer);
       if (b.dataset.time) state.time = Number(b.dataset.time);
       if ('clear' in b.dataset) q = null;
-      render();
+      if (b.dataset.site) state.site = state.site === b.dataset.site ? '' : b.dataset.site; else if (b.dataset.side || b.dataset.step) state.site = '';
+      state.row = 0; close(); render();
     }));
   };
-
-  const list = () => el.querySelector('#who2')!.replaceChildren(...file.players.map(p => {
-    const b = h(`<button class="item ${p.id === state.player ? 'on' : ''}"><span>${esc(p.name)}</span><small>${p.agents.slice(0, 2).map(titleCase).join(', ')} · ${p.games} maps${p.now ? '' : ' · not in the latest lineup'}</small></button>`);
-    b.onclick = () => { state.player = p.id; render(); };
-    return b;
-  }));
-
-  const render = () => { list(); tools(); info(el.querySelector('#info')!, file, P(), near(), model); draw(); };
-  view.canvas.onclick = e => { const r = view.canvas.getBoundingClientRect(), [x, y] = view.toWorld(e.clientX - r.left, e.clientY - r.top); q = { x, y }; render(); };
+  const pick = (whose: 'them' | 'us', player: string) => { state.whose = whose; state.player = player; state.row = 0; q = null; close(); render(); };
+  const people = () => {
+    const team = (whose: 'them' | 'us', t: Team, title: string) => [h(`<h2 class="${whose}">${esc(title)}</h2>`), ...['', ...t.players.map(p => p.name)].map(name => {
+      const p = t.players.find(x => x.name === name), on = state.whose === whose && state.player === name, b = h(`<button class="item ${on ? 'on' : ''}"><span>${name ? esc(name) : 'All five'}</span>${p ? `<small>${titleCase(p.agent)}</small>` : ''}</button>`); b.onclick = () => pick(whose, name); return b;
+    })];
+    el.querySelector('#who2')!.replaceChildren(...team('them', theirs, them.name), ...(ours ? team('us', ours, us.name) : []));
+  };
+  /** What a spot is worth next match: a forecast if it is their own habit, else what everybody does there. */
+  const worth = (p: PlayerSpots, g: SpotGroup, r: SpotRow) => {
+    const f = forecastOf(T().deck, p, state.side, g, r), l = g.step === 'aim' ? F.lines[sel.map]?.[state.side][r.out] : undefined;
+    return `${r.k} of ${g.n} (${pct(r.k / g.n)})${f ? ` · <b>expect ${pct(f.p)}</b>` : ''} · others ${pct(r.usual)}${l ? `<br>Anybody from here: most often ${l.to === r.out ? `inside ${esc(l.to)}` : `toward ${esc(l.to)}`} (${pct(l.p)}), ${l.m[0]}–${l.m[2]} m` : ''}`;
+  };
+  const rounds = (r: SpotRow) => { const n = new Set(r.seen.map(s => `${s[0]}:${s[1]}`)).size; return `${n} round${n > 1 ? 's' : ''}`; };
+  const words = () => {
+    const step = state.step as Step, t = T(), p = one(), key = `${state.side} ${step}` as const, name = STEPS[state.side].find(([k]) => k === step)![1];
+    const note = `<p class="note">${WHAT[key]} ${personal(state.side, step) ? 'In later matches this stayed with the player, so it comes with a forecast.' : 'In later matches this followed the map, not the player: their own past did not reliably say it better than the usual.'}${LIMITS[step] ? ` ${LIMITS[step]}` : ''}</p>`;
+    const watchKey = (x: PlayerSpots, r: SpotRow) => ({ key: `moment:${x.name}`, group: state.whose === 'us' ? 'you' as const : 'them' as const, text: `${x.name}: ${rowText(step, r)}`, seen: r.seen, spot: { x: r.x, y: r.y, name: r.out } });
+    if (!p) {
+      side$.innerHTML = `<div><div class="q">${esc(state.whose === 'us' ? us.name : them.name)}: ${esc(name.toLowerCase())}</div><div class="meta">${titleCase(sel.map)} · ${state.side === 'atk' ? 'attack' : 'defense'} · last ${t.deck.games.length} games here · each player's most used spot</div></div>${note}
+        ${t.players.map((x, i) => { const b = best(x, state.side, step, state.site); return b ? `<button class="card spot" data-p="${i}"><b>${esc(x.name)}</b> <small>${titleCase(x.agent)}${b.g.what && /^[A-C]$/.test(b.g.what) ? ` · ${b.g.what}` : ''}</small><span>${esc(rowText(step, b.r))}</span><small>${worth(x, b.g, b.r)}</small></button>` : ''; }).join('') || '<div class="empty">Nothing seen here yet.</div>'}`;
+      side$.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => (b.onclick = () => pick(state.whose, t.players[Number(b.dataset.p)].name))); return;
+    }
+    const rows = list(p), groups = [...new Set(rows.map(x => x.g))], ways = waysOf(p, state.side);
+    side$.innerHTML = `<div><div class="q">${esc(p.name)}: ${esc(name.toLowerCase())}</div><div class="meta">${titleCase(p.agent)} · ${titleCase(sel.map)} · ${state.side === 'atk' ? 'attack' : 'defense'}</div></div>${note}
+      ${groups.map(g => `<div class="card"><div class="evid">${esc(groupName(state.side, g).toUpperCase())}</div>${g.areas?.length ? `<div class="l">${step === 'peek' ? 'Areas they peek most' : 'Areas they hold most'}: ${g.areas.map(([a, n]) => `${esc(a)} ${pct(n / g.n)}`).join(', ')}.</div>` : ''}${rows.map((x, i) => (x.g !== g ? '' : `<div class="spot ${i === state.row ? 'on' : ''}" data-row="${i}"><b class="num">${i + 1}</b><span>${esc(rowText(step, x.r))}</span><small>${worth(p, g, x.r)}</small>${i === state.row ? `<button class="see" data-watch="${i}">Watch ${rounds(x.r)}</button>` : ''}</div>`)).join('')}</div>`).join('') || '<div class="empty">Nothing seen here yet.</div>'}
+      ${ways.length ? `<div class="card"><div class="evid">HOW THEY FIGHT ON ${state.side === 'atk' ? 'ATTACK' : 'DEFENSE'} · ALL MAPS</div><table class="mini"><tr><th></th><th>${esc(p.name)}</th><th>Others</th></tr>${ways.map(w => `<tr class="${w.stands ? 'own' : ''}"><td>${w.name}</td><td>${w.own}</td><td>${w.usual}</td></tr>`).join('')}</table><div class="l">What to expect next match. Bold: far enough from others to plan on, and gaps like it came true again in later matches.</div></div>` : ''}`;
+    side$.querySelectorAll<HTMLElement>('[data-row]').forEach(b => (b.onclick = e => { state.row = Number(b.dataset.row); close(); render(); }));
+    side$.querySelectorAll<HTMLButtonElement>('[data-watch]').forEach(b => (b.onclick = e => { e.stopPropagation(); close(); stage.scrollIntoView({ block: 'nearest' }); stop = watch(view, stage, t.deck, watchKey(p, rows[state.row].r), () => { stop = null; draw(); }, { back: 'Back to the map' }); }));
+  };
+  const close = () => { stop?.(); stop = null; };
+  const render = () => {
+    if (state.step === 'files' && !state.player) state.player = T().players[0].name;
+    if (state.player && !one()) state.player = '';
+    people(); tools(); el.querySelector('#ask')!.textContent = state.step === 'files' ? 'Click the map: if they are here, what next?' : state.player ? 'Numbers match the list. Click a line to see its rounds.' : 'Each player’s most used spot. Click a name for the rest.';
+    if (state.step === 'files') info(side$, T().file, P(), near(), model); else words(); draw();
+  };
+  view.canvas.onclick = e => { if (state.step !== 'files') return; const r = view.canvas.getBoundingClientRect(), [x, y] = view.toWorld(e.clientX - r.left, e.clientY - r.top); q = { x, y }; render(); };
   const onResize = () => { view.fit(); draw(); };
   window.addEventListener('resize', onResize);
-  running.stop = () => window.removeEventListener('resize', onResize);
+  running.stop = () => { close(); window.removeEventListener('resize', onResize); };
   render();
 }
 

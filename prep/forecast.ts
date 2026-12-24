@@ -3,19 +3,24 @@
 import type { Game, Round } from './extract.ts';
 import type { GameRef } from './predict.ts';
 import { deathTime, econ, landing, lookOf, nearest, opFight, posNear, sitePause, sitesOf, traps, utilityToward, type Callout, type Raster } from './round.ts';
+import { firstSmoke } from './positions.ts';
 import { attackPlan, entryOf } from './strategy.ts';
 
-export type Kind = 'look' | 'buy' | 'route' | 'hold' | 'op' | 'start' | 'trap';
-export const KINDS: Kind[] = ['look', 'buy', 'route', 'hold', 'op', 'start', 'trap'];
+export type Kind = 'look' | 'buy' | 'route' | 'hold' | 'op' | 'start' | 'trap' | 'smokeAtk' | 'smokeDef' | 'stand';
+export const KINDS: Kind[] = ['look', 'buy', 'route', 'hold', 'op', 'start', 'trap', 'smokeAtk', 'smokeDef', 'stand'];
 /** One thing a team did in round `n`: `id` is the situation (whose, which look, which site), `league` the same situation for any team, `out` what they chose. */
-export interface Ev { kind: Kind; n: number; id: string; league: string; out: string; x: number; y: number }
+export interface Ev { kind: Kind; n: number; id: string; league: string; out: string; x: number; y: number; t?: number }
 
 export function roundEvents(g: Game, r: Round, team: string, cs: Callout[], sites: Callout[], raster?: Raster): Ev[] {
   const mine = g.players.map((p, i) => (p.team === team ? i : -1)).filter(i => i >= 0), out: Ev[] = [];
   const at = (x: number, y: number) => ({ n: r.n, out: nearest(cs, x, y).name, x, y });
+  // Where each player throws the first smoke of the round from.
+  for (const s of mine) { const c = firstSmoke(r, s); if (c) out.push({ kind: r.atk === team ? 'smokeAtk' : 'smokeDef', id: `${g.players[s].id}|${c.ab}`, league: c.ab, ...at(c.x, c.y), t: Math.round(c.t) }); }
   if (r.atk === team) {
     const hit = attackPlan(r, mine, cs, sites), to = sites.find(s => s.sup === hit.site), from = to && hit.t != null && hit.t >= 8000 ? entryOf(r, mine, cs, to, hit.t) : null;
     if (from) out.push({ kind: 'route', id: to!.sup, league: to!.sup, n: r.n, out: from.name, x: from.x, y: from.y });
+    // Where each of them stands as the team reaches a site.
+    if (to && hit.t != null && hit.t >= 8000) for (const s of mine) { const p = deathTime(r, s) > hit.t ? posNear(r, s, hit.t, 3000) : null; if (p) out.push({ kind: 'stand', id: `${g.players[s].id}|${to.sup}`, league: to.sup, ...at(p[0], p[1]), t: Math.round(hit.t) }); }
     if (!r.plant || sites.length < 2) return out;
     const site = nearest(sites, r.plant.x, r.plant.y), pause = sitePause(r, mine, site), did = { n: r.n, out: site.sup, x: r.plant.x, y: r.plant.y };
     for (const s of mine) { const p = deathTime(r, s) > r.plant.t + 6000 ? posNear(r, s, r.plant.t + 6000, 4000) : null; if (p) out.push({ kind: 'hold', id: site.sup, league: site.sup, ...at(p[0], p[1]) }); }
@@ -41,6 +46,7 @@ export const SETTINGS: Record<Kind, Setting> = {
   look: { strength: 16, fade: 0.75, same: 1 }, buy: { strength: 16, fade: 0.75, same: 1 }, op: { strength: 16, fade: 0.75, same: 1 },
   route: { strength: 40, fade: 0.75, same: 0.2 }, hold: { strength: 40, fade: 0.9, same: 1 },
   start: { strength: 2, fade: 0.75, same: 1 }, trap: { strength: 4, fade: 0.75, same: 0.2 },
+  smokeAtk: { strength: 16, fade: 0.75, same: 0.2 }, smokeDef: { strength: 8, fade: 0.75, same: 0.2 }, stand: { strength: 16, fade: 0.75, same: 0.2 },
 };
 
 /** Habits of the whole team; the others belong to one player. */
@@ -78,7 +84,7 @@ class Bins {
 
 export interface Habit extends Forecast {
   kind: Kind; id: string; x: number; y: number;
-  seen: [number, number, number, number][];      // the rounds it happened in, newest first: [games ago, round, x, y]
+  seen: [number, number, number, number, number?][];   // the rounds it happened in, newest first: [games ago, round, x, y, ms if it has a moment]
   before: Forecast | null;                       // what was expected before their latest `held` games
   then: { hit: number; of: number } | null;      // and what they did in them
 }
@@ -132,7 +138,7 @@ export function forecast(games: GameRef[], callouts: Map<string, Callout[]>, ras
       const kind = k.split('|')[0] as Kind, id = k.slice(kind.length + 1), lg = TEAMWIDE.has(kind) ? id : kind === 'op' ? '' : id.split('|')[1];
       const f = expect(past, league.get(lk(map, { kind, league: lg })), set[kind]); if (!f) continue;
       const before = early?.get(k) ?? null, seen = before ? last.filter(e => e.kind === kind && e.id === id) : [], s = P.spots.get(`${k}|${f.out}`)!;
-      out.push({ kind, id, ...f, p: +f.p.toFixed(3), usual: +f.usual.toFixed(3), x: Math.round(s.x), y: Math.round(s.y), seen: P.games.flatMap((es, i) => es.filter(e => e.kind === kind && e.id === id && e.out === f.out).map(e => [P.games.length - 1 - i, e.n, Math.round(e.x), Math.round(e.y)] as [number, number, number, number])).reverse().slice(0, 40),
+      out.push({ kind, id, ...f, p: +f.p.toFixed(3), usual: +f.usual.toFixed(3), x: Math.round(s.x), y: Math.round(s.y), seen: P.games.flatMap((es, i) => es.filter(e => e.kind === kind && e.id === id && e.out === f.out).map(e => [P.games.length - 1 - i, e.n, Math.round(e.x), Math.round(e.y), ...(e.t == null ? [] : [e.t])] as Habit['seen'][number])).reverse().slice(0, 40),
         before: before ? { ...before, p: +before.p.toFixed(3), usual: +before.usual.toFixed(3) } : null, then: before && seen.length ? { hit: seen.filter(e => e.out === before.out).length, of: seen.length } : null });
     }
     habits.set(key, out);

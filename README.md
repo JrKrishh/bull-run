@@ -4,8 +4,8 @@
 
 Pick your team, the opponent and the map. You get a plan in four parts: when they attack, when you attack, after the plant, and what they can read in *you*.
 
-1. **What they will probably do.** Every habit is a forecast for the **next** match, not a count of the past: where their early utility sends them, which way they come in, how soon they hit, who holds the Operator, where each defender sets up.
-2. **What works against it.** Before the strategist may recommend anything, that advice was measured on every round in the data, and had to hold in the early matches *and* again in the later ones. Of 21 common pieces of advice, 7 held up. The other 14 are listed as not proven or thrown out, and the strategist may not recommend the ones that were thrown out, such as faking first, splitting, hitting fast, pushing up, moving people early, or hitting the site they lose most.
+1. **What they will probably do.** Every habit is a forecast for the **next** match, not a count of the past: where their early utility sends them, which way they come in, how soon they hit, who holds the Operator, where each defender sets up, who throws the first smoke and from where.
+2. **What works against it.** Before the strategist may recommend anything, that advice was measured on every round in the data, and had to hold in the early matches *and* again in the later ones. Of 26 common pieces of advice, 9 held up. The other 17 are listed as not proven or thrown out, and the strategist may not recommend the ones that were thrown out, such as faking first, splitting, hitting fast, pushing up, moving people early, or hitting the site they lose most.
 3. **What sets them apart.** Most habits are everybody's habits. The top of the plan names up to four things this opponent or one of its players does differently from other teams on the map (who takes the first fight, who comes late, whether they have the Operator less than others), what to expect because of it, and the rounds to watch.
 4. **An AI that explains it.** A language model gives jobs to your players and says why. A strong model writes the calls itself from the evidence: Claude, if you are signed in to its command line, or an open 27-billion-parameter model on a rented Hugging Face GPU. A small local model through Ollama (free) gets a narrower job: it takes the calls the evidence engine has already worked out, hands out the jobs and explains them.
 5. **A fact checker that does not trust the AI.** Every call must cite its evidence. Code then checks each number, player, agent and place against that evidence, refuses thrown-out advice, and refuses claims about the opponent that cite no habit of theirs. A refused call gets one rewrite, then it is thrown away and the built-in call stands. The screen says how many passed.
@@ -17,7 +17,7 @@ Pick your team, the opponent and the map. You get a plan in four parts: when the
 
 No model installed? The plan still works: the same evidence written out in plain words, and questions find the evidence without AI.
 
-**Player files** open up one opponent on one map: where they set up, move, aim and die, how they do with each gun, and the team's strategies. **Practice** turns the opponent's rounds into drills for players who want to learn the reads, with spaced repetition, a model to beat, a before-and-after test and a coach board.
+**Players** shows both teams on one map, five at once or one by one: where they set up, where their crosshair points and how far, which areas they peek, where they stand for each smoke and when it goes up, their way into each site, and where they hold as a site is hit and after the plant. Every spot is numbered on the map and opens its real rounds. "Movement and guns" has the rest: where they go next, where they die, how they do with each gun, and the team's strategies. **Practice** turns the opponent's rounds into drills for players who want to learn the reads, with spaced repetition, a model to beat, a before-and-after test and a coach board.
 
 Built for the Cloud9 x JetBrains "Sky's The Limit" 2026 hackathon, Category 1 (VALORANT / Game Changers scouting).
 
@@ -42,7 +42,7 @@ npm run dev      # http://localhost:5400
 
 `npm run plans` writes the plans for both Cloud9 teams against everyone they share an event with, so the app opens on them. `npm run plans -- --gpu` does it on a Hugging Face GPU: it starts one private job that serves Qwen3.6 27B, writes from this machine, and stops the job when it is done or if anything goes wrong (hard limit one hour, $2.50 an hour at the time of writing). It needs `hf auth login` and some credit. Name one matchup to write just that: `npm run plans -- --gpu 79 1079 lotus`.
 
-The run of 24 December 2026 took 27 minutes of an A100, about $1.13, for 169 plans. The model wrote 1,755 calls: 1,167 passed the fact checker at once, 408 after one rewrite, and 180 were thrown away. It was worse at summing up: 42 of its 169 summaries were not summaries (most repeated the instruction), so those plans open with the built-in one and say so.
+The run of 24 December 2026 took 27 minutes of an A100, about $1.13, for 169 plans. The model wrote 1,755 calls: 1,167 passed the fact checker at once, 408 after one rewrite, and 180 were thrown away. It was worse at summing up: 42 of its 169 summaries were not summaries (most repeated the instruction), so those plans open with the built-in one and say so. These plans were written before the app knew about crosshairs, smokes and places in a hit. The calls about those are the built-in ones, marked "new" (466 over the 169 plans).
 
 Claude and the GPU job get the evidence list only (habit sentences and player names, no rounds); a local model sends nothing anywhere.
 
@@ -72,10 +72,10 @@ Scouting reports say "A in 9 of 11 rounds, 82%". We checked what happens next: e
 
 | Habits shown as 70% or more | Said | Next match |
 |---|---|---|
-| Plain count, as scouting reports print it | 82% | **69%** |
-| Read the Round's forecast | 81% | **80%** |
+| Plain count, as scouting reports print it | 82% | **66%** |
+| Read the Round's forecast | 80% | **80%** |
 
-The forecast counts recent matches more, treats rounds of one match as partly the same evidence, and pulls small samples toward what every team does there. How strongly was chosen per kind of habit on the 40–70% stretch. The plain count is worst for "which site on this buy" (says 80%, comes true 54%) and best for "which site after this utility" (86%, 80%).
+The forecast counts recent matches more, treats rounds of one match as partly the same evidence, and pulls small samples toward what every team does there. How strongly was chosen per kind of habit on the 40–70% stretch. The plain count is worst for "which site on this buy" (says 80%, comes true 54%) and "where this player stands as they hit" (80%, 55%), and best for "which site after this utility" (86%, 80%).
 
 ## Advice, measured before it is given
 
@@ -90,8 +90,10 @@ The forecast counts recent matches more, treats rounds of one match as partly th
 | Save utility for the moment they arrive (each ability) | +2.4 | +1.5 |
 | Start the retake inside 20 s | +10.4 | +7.9 |
 | Have one more defender close at the plant | +2.3 | +1.6 |
+| Defending, use an ability on them just before the first fight | +1.7 | +2.4 |
+| Defending, stand still and let them walk into the first fight | +1.7 | +2.9 |
 
-A teammate within 10 m of the first fight makes a trade far more likely (+21 points earlier, +19 to +23 later), but we could not show that it wins more rounds (attacking +1.6 ±1.1 and +2.0 ±1.7, defending +0.1 and +0.4). So it is listed as "not proven", next to playing the planted spike from distance and holding from different spots.
+A teammate within 10 m of the first fight makes a trade far more likely (+21 points earlier, +19 to +23 later), but we could not show that it wins more rounds (attacking +1.6 ±1.1 and +2.0 ±1.7, defending +0.1 and +0.4). So it is listed as "not proven", next to playing the planted spike from distance and holding from different spots. An ability just before the first fight on attack is the same: more fights won (+2.6, +1.3), no proof of more rounds (+0.7, 0).
 
 | Thrown out or not proven | Earlier | Later |
 |---|---|---|
@@ -102,10 +104,12 @@ A teammate within 10 m of the first fight makes a trade far more likely (+21 poi
 | Hit away from their Operator | −2.3 | +2.4 |
 | Move people early to the site you expect | +0.1 | +0.5 |
 | Use utility toward the site early on defence | +0.3 | +0.4 |
+| Attacking, stand still for the first fight | −0.3 | +2.9 |
+| Fight from a new spot after you showed one | +0.9 | −2.3 |
 
 **Does following the plan go with winning?** The plays and weights were taken from the early matches only, then every later round was scored by how closely it followed them. The third that followed most, against the third that followed least, inside the same match with the same players alive: **+7.1 ±2.0 points attacking a site, +8.0 ±1.8 defending a hit, +5.8 ±1.5 retaking.**
 
-**The same plays as yes-or-no rules**, for looking back at your own rounds (`rules` and `review` in `prep/plays.ts`). All seven held in both periods: at most two defenders within 35 m of the site (+6.6, +5.7), two defenders close when they arrive (+6.8, +6.1), the retake inside 20 s (+10.4, +7.9), 5 m between teammates on the site (+4.5, +5.1), more than 60° between the attackers (+3.8, +5.1), utility as they arrive (+4.7, +3.8), somebody within 30 m of the plant (+5.6, +5.0). A team is only told it does less than others when its rounds are enough to say so. This is a look back, not a forecast: teams drift back to the usual.
+**The same plays as yes-or-no rules**, for looking back at your own rounds (`rules` and `review` in `prep/plays.ts`). The first seven plays all held in both periods: at most two defenders within 35 m of the site (+6.6, +5.7), two defenders close when they arrive (+6.8, +6.1), the retake inside 20 s (+10.4, +7.9), 5 m between teammates on the site (+4.5, +5.1), more than 60° between the attackers (+3.8, +5.1), utility as they arrive (+4.7, +3.8), somebody within 30 m of the plant (+5.6, +5.0). A team is only told it does less than others when its rounds are enough to say so. This is a look back, not a forecast: teams drift back to the usual.
 
 These things go together with winning. That is not proof that they cause it. And this tests the advice, not the AI's wording: no team has played a match with a plan from this tool.
 
@@ -121,7 +125,34 @@ We first counted how many of our own 169 Cloud9 plans said anything about the op
 | Is far away as the others hit | 7% | 18% | **20%** |
 | Has the Operator | 5% | 25% | **26%** |
 
-Teams that use more early utility, have fewer Operators, fight earlier, stay closer together or bring everybody to the hit kept doing so too. Not everything did: teams that had been slow to hit were not slow in their next matches, so the app no longer calls anybody patient. Buying after a lost pistol round and saving after a plant had too few rounds to say. Now 167 of the 169 plans name at least one thing that sets the opponent apart, and most name four.
+Teams that use more early utility, have fewer Operators, fight earlier, stay closer together or bring everybody to the hit kept doing so too. Not everything did: teams that had been slow to hit were not slow in their next matches, so the app no longer calls anybody patient. Buying after a lost pistol round and saving after a plant had too few rounds to say. Now all 169 plans name at least one thing that sets the opponent apart, and 154 name four.
+
+## Holds, crosshairs, peeks, smokes and entries
+
+`prep/positions.ts` asks of each player, on each map and side: from where, toward where, how far, and when? Then the same question as everywhere else here: is that the player, or just the map? Each one was predicted for later matches from the player's own earlier ones and compared with what others do there.
+
+| Stayed with the player, so it gets a forecast | Followed the map, so it is shown as a count next to the usual |
+|---|---|
+| Where they set up | Where the crosshair points from a spot |
+| Where they stand for the first smoke, both sides | Which area they peek |
+| Where they stand as their team hits a site | Their way into a site |
+| | Where they hold when a site is hit, and after a plant |
+
+For crosshairs the plan therefore uses everybody's fights from that spot. Over 17,425 later fights it said the most likely direction would come 43% of the time, and it came 43%.
+
+How a player fights does carry over. Gaps to others on the same agent, later matches:
+
+| | Said | Came |
+|---|---|---|
+| Fights with nobody within 12 m, attacking | +12 points | **+15** |
+| Same, less than others | −10 | **−11** |
+| Sends an ability in just before the fight, attacking | +11 | **+12** |
+| Fights from further away, attacking | +1.9 m | **+1.8 m** |
+| First smoke later than others, attacking | +3.1 s | **+4.6 s** |
+
+No holding spot won more rounds in both periods, on any of the steps, so the app never names a "best spot". Neither did Phantom against Vandal by distance.
+
+**What the data does not have:** a crosshair track. "Crosshair" and "peek" here are the line and the distance between both players at the first hit of a fight; standing still before it counts as holding, walking into it as a peek. Where a smoke lands is not recorded either, only where the thrower stood, which way they looked, and when. The screen says both.
 
 ## In a timeout, what should change?
 
