@@ -1,0 +1,17 @@
+# Sky's The Limit 2026 hackathon data: licensed, must never be committed
+stl-hackathon-2026-grid-starter/
+stl-grid-data/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+# Everything built from the GRID data (round replays, decks, map rasters) lives here
+local-data/
+public/local-data/
+
+node_modules/
+dist/
+shots/
+*.log
+.vite/
