@@ -34,13 +34,17 @@ export interface Habit extends Expect {
   seen: [number, number, number, number][];                          // rounds it happened in, newest first: [index into games, round, x, y]
   before: Expect | null; then: { hit: number; of: number } | null;   // what was expected before their latest `held` games, and what they did
 }
+export type Trait = 'hitTime' | 'atkUtil' | 'defUtil' | 'operator' | 'lurk' | 'earlyAtk' | 'earlyDef' | 'force' | 'save' | 'tradeAtk' | 'arrive' | 'push';
+export type Job = 'duelAtk' | 'duelDef' | 'entry' | 'far' | 'op';
 export interface Deck {
   team: { id: string; name: string }; map: string; rounds: { atk: number; def: number };
   games: { seriesId: string; gameNumber: number; date: string; event: string; opp: string; patch: string }[];
   drills: Drill[];
   held: number;                          // the latest games (index 0..held-1) are kept out of practice, for the match-day test
   habits: Habit[];
-  style: Record<'hitTime' | 'atkUtil' | 'defUtil' | 'operator', { value: number; usual: number; rounds: number } | null>;
+  style: Record<Trait, { value: number; usual: number; rounds: number; stands: 'high' | 'low' | null } | null>;   // stands: far enough from the usual to say so, in a direction that came true later
+  roles: { job: Job; who: string; agent: string; p: number; any: number; n: number; seen: [number, number, number, number][] }[];   // players who do a job more than an even share
+  review: { id: string; kept: number; n: number; usual: number; lost: [number, number, number, number, number][] }[];               // their own rounds against the plays that work; lost: [index into games, round, x, y, hit at ms]
   hits: [number, number, number, string, string][];                  // [index into games, round, seconds in, site, buy]
   roster: { name: string; agent: string }[];
 }
@@ -73,11 +77,13 @@ export const loadTeamFile = (teamId: string, map: string) => get<TeamFile>(`/loc
 export interface Reliability { from: number; claims: number; rounds: number; said: number; was: number }
 export interface Over { claims: number; rounds: number; said: number; was: number }
 /** Advice that was measured on every round before it may be given (prep/plays.ts). Points are the change in the chance to win the round. */
-export interface Play { id: string; side: 'atk' | 'def'; at: 'hit' | 'plant' | 'early' | 'first'; name: string; step: string; outcome?: 'traded'; early: number; late: number; seEarly: number; seLate: number; n: number; verdict: 'holds' | 'unproven' | 'nothing' }
+export interface Play { id: string; side: 'atk' | 'def'; at: 'hit' | 'plant' | 'early' | 'first'; name: string; step: string; outcome?: 'traded'; early: number; late: number; seEarly: number; seLate: number; n: number; verdict: 'holds' | 'unproven' | 'nothing'; won?: { early: number; late: number } }
 export interface Follow { side: 'atk' | 'def'; at: 'hit' | 'plant' | 'early' | 'first'; plays: string[]; rounds: number; most: number; least: number; points: number; se: number }
 export interface ForecastFile {
   habits: Record<Habit['kind'] | 'all', { raw: Reliability[]; ours: Reliability[]; rawOver70: Over; oursOver70: Over }>;
-  style: Record<string, number>;                                     // how much smaller the error is than guessing the map's usual, %
+  style: Record<Trait, Record<'high' | 'low', { said: number; was: number; rounds: number; holds: boolean }>>;   // how far from the usual teams were said to be, and were
+  roles: Record<Job, { said: number; was: number; any: number; rounds: number }>;
+  rules: { id: string; side: 'atk' | 'def'; name: string; broke: string; early: number; late: number; kept: number; verdict: Play['verdict'] }[];
   routes: Record<string, Record<string, { out: string; p: number }[]>>;
   advice: { plays: Play[]; follow: Follow[] } | null;
 }

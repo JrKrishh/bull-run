@@ -74,12 +74,12 @@ export interface Settings { move: number[]; aim: number[]; plan: number[]; site:
 export const SETTINGS: Settings = { move: [1, 80, 60], aim: [1, 3, 250], plan: [1, 150, 200, 200], site: [1, 15, 10, 10], siteRate: 0.16, duel: [0.01, 0.02, 0.01], start: [1, 20, 20, 10] };
 
 /** Matches in date order, read from disk one at a time (all of them together do not fit comfortably in memory). */
-export interface GameRef { startedAt: string; gameNumber: number; load: () => Game }
+export interface GameRef { id?: string; startedAt: string; gameNumber: number; load: () => Game }
 export function listGames(out: string): GameRef[] {
   const dir = path.join(out, 'games');
   return readdirSync(dir).filter(f => f.endsWith('.json')).map(f => {
     const file = path.join(dir, f), text = () => readFileSync(file, 'utf8');
-    return { startedAt: /"startedAt":"([^"]*)"/.exec(text().slice(0, 2000))?.[1] ?? '', gameNumber: Number(/-(\d+)\.json$/.exec(f)?.[1] ?? 0), load: () => JSON.parse(text()) as Game };
+    return { id: f.slice(0, -5), startedAt: /"startedAt":"([^"]*)"/.exec(text().slice(0, 2000))?.[1] ?? '', gameNumber: Number(/-(\d+)\.json$/.exec(f)?.[1] ?? 0), load: () => JSON.parse(text()) as Game };
   }).sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.gameNumber - b.gameNumber);
 }
 

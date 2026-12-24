@@ -9,7 +9,7 @@ type P = [number, number];
 const m = (p: P, q: P) => Math.hypot(p[0] - q[0], p[1] - q[1]) / 100;
 const share = (l: P[], f: (p: P) => boolean) => (l.length ? l.filter(f).length / l.length : 0);
 /** One moment of one round: `g` match and side (the comparison group), `win` for the attack, `c` what is held equal, `x` the plays. */
-export interface Row { g: string; early: boolean; win: number; c: number[]; x: Record<string, number | null>; y?: number }
+export interface Row { g: string; gi: number; n: number; p?: P; map: string; atk: string; def: string; early: boolean; win: number; c: number[]; x: Record<string, number | null>; y?: number }
 export type Moment = 'hit' | 'plant' | 'early' | 'first';
 export interface PlayDef { id: string; side: 'atk' | 'def'; at: Moment; name: string; step: string; outcome?: 'traded' }
 
@@ -24,7 +24,7 @@ export const PLAYS: PlayDef[] = [
   { id: 'offOp', side: 'atk', at: 'hit', name: 'Hit away from their Operator', step: 'compared with hitting where it stands' },
   { id: 'offTrap', side: 'atk', at: 'hit', name: 'Avoid the site with their traps', step: 'compared with the trapped site' },
   { id: 'opUtil', side: 'atk', at: 'early', name: 'Use utility on their Operator in the first 12 s', step: 'compared with not' },
-  { id: 'tradeAtk', side: 'atk', at: 'first', name: 'Keep a teammate within 10 m of your first man', step: 'a first death traded within 5 s, compared with nobody that close', outcome: 'traded' },
+  { id: 'tradeAtk', side: 'atk', at: 'first', name: 'Keep a teammate within 10 m of whoever goes in first', step: 'a first death traded within 5 s, compared with nobody that close', outcome: 'traded' },
   { id: 'out', side: 'atk', at: 'plant', name: 'Play the planted spike from 15 m or more', step: 'everybody, compared with nobody' },
   { id: 'near', side: 'def', at: 'hit', name: 'Have one more defender close when they arrive', step: 'each defender more within 25 m of the site' },
   { id: 'arrive', side: 'def', at: 'hit', name: 'Save utility for the moment they arrive', step: 'each ability used toward the site as they arrive' },
@@ -49,7 +49,7 @@ export function measure(games: GameRef[], callouts: Map<string, Callout[]>, spli
       const A = g.players.flatMap((p, i) => (p.team === r.atk ? [i] : [])), D = g.players.flatMap((p, i) => (p.team !== r.atk ? [i] : []));
       if (!r.win || A.length !== 5 || D.length !== 5) continue;
       const def = g.players[D[0]].team, win = r.win === r.atk ? 1 : 0, ap = attackPlan(r, A, cs, sites), full = econ(r, A) === 'full' && econ(r, D) === 'full';
-      const money = (A.reduce((q, s) => q + r.load[s], 0) - D.reduce((q, s) => q + r.load[s], 0)) / 5000, row = { g: `${gi}${r.atk}`, early, win };
+      const money = (A.reduce((q, s) => q + r.load[s], 0) - D.reduce((q, s) => q + r.load[s], 0)) / 5000, row = { g: `${gi}${r.atk}`, gi, n: r.n, map: g.map, atk: r.atk, def, early, win };
       const alive = (ss: number[], t: number) => ss.filter(s => deathTime(r, s) > t), pos = (ss: number[], t: number, tol = 2500) => ss.map(s => posNear(r, s, t, tol)).filter(p => p != null);
       const used = (ss: number[], to: string, a: number, b: number) => r.casts.filter(c => { if (!ss.includes(c.s) || c.sl === 'PASSIVE' || c.t < a || c.t >= b) return false; const h = Math.hypot(c.dx, c.dy) || 1; return nearest(cs, c.x + (c.dx / h) * 1500, c.y + (c.dy / h) * 1500).sup === to; }).length;
       const op = D.find(s => r.gun[s] === 'operator'), site = sites.find(s => s.sup === ap.site), k1 = r.kills.find(k => k.k >= 0 && k.v >= 0 && D.includes(k.k) !== D.includes(k.v));
@@ -59,7 +59,7 @@ export function measure(games: GameRef[], callouts: Map<string, Callout[]>, spli
         if (pa.length === a.length && pd.length === d.length && a.length >= 3 && d.length) {
           const on = pa.filter(p => m(p, st) < 25), ang = pa.filter(p => m(p, st) < 30).map(p => Math.atan2(p[1] - st[1], p[0] - st[0]));
           const opAt = op != null && deathTime(r, op) > t ? posNear(r, op, t, 2500) : null, tr = traps(r, D), L = rate(g.map + site.sup), T = rate(def + g.map + site.sup), lg = L[1] ? L[0] / L[1] : 0.5;
-          rows.hit.push({ ...row, c: [a.length - d.length, money, t / 60000], x: {
+          rows.hit.push({ ...row, p: st, c: [a.length - d.length, money, t / 60000], x: {
             angles: ang.length > 1 ? Math.max(...ang.flatMap(p => ang.map(q => { const v = Math.abs(p - q); return v > Math.PI ? 2 * Math.PI - v : v; }))) / (Math.PI / 2) : null,
             gap: on.length > 1 ? Math.min(20, on.reduce((s, p) => s + Math.min(...on.filter(q => q !== p).map(q => m(p, q))), 0) / on.length) / 5 : null,
             empty: -pd.filter(p => m(p, st) < 35).length, weak: L[1] >= 30 ? 10 * ((T[0] + 20 * lg) / (T[1] + 20) - lg) : null,
@@ -83,12 +83,12 @@ export function measure(games: GameRef[], callouts: Map<string, Callout[]>, spli
         if (site) later.push(() => { for (const k of [lk, tk]) { const v = go.get(k) ?? {}; v[site.sup] = (v[site.sup] ?? 0) + 1; go.set(k, v); } });
         if (k1) {
           const dead = D.includes(k1.v) ? D : A, near = pos(alive(dead, k1.t).filter(s => s !== k1.v), k1.t), by = near.length ? Math.min(...near.map(p => m(p, [k1.vx, k1.vy]))) : null;
-          if (by != null) rows.first.push({ ...row, c: [money], x: { [dead === D ? 'tradeDef' : 'tradeAtk']: by < 10 ? 1 : 0 }, y: r.kills.some(k => k.v === k1.k && k.t > k1.t && k.t <= k1.t + 5000) ? 1 : 0 });
+          if (by != null) rows.first.push({ ...row, p: [k1.vx, k1.vy], c: [money], x: { [dead === D ? 'tradeDef' : 'tradeAtk']: by < 10 ? 1 : 0 }, y: r.kills.some(k => k.v === k1.k && k.t > k1.t && k.t <= k1.t + 5000) ? 1 : 0 });
         }
       }
       if (r.plant) {
         const t = r.plant.t, sp: P = [r.plant.x, r.plant.y], a = alive(A, t), d = alive(D, t), pa = pos(a, t + 6000, 4000), fight = r.kills.find(k => k.t > t);
-        if (a.length && d.length >= 2 && pa.length) rows.plant.push({ ...row, c: [a.length - d.length, money, a.length], x: {
+        if (a.length && d.length >= 2 && pa.length) rows.plant.push({ ...row, p: sp, c: [a.length - d.length, money, a.length], x: {
           out: share(pa, p => m(p, sp) > 15), retake: fight ? (fight.t - t < 20000 ? 1 : 0) : null, closer: pos(d, t, 3000).filter(p => m(p, sp) < 30).length } });
       }
     }
@@ -112,14 +112,17 @@ export function within(rows: Row[], xs: ((r: Row) => number)[], y: (r: Row) => n
   return { w: w.map(v => 100 * v), se: M.map((r, i) => 100 * Math.sqrt(s2 * r[k + i])), n: pts.length };
 }
 
-export interface Play extends PlayDef { early: number; late: number; seEarly: number; seLate: number; n: number; verdict: 'holds' | 'unproven' | 'nothing' }
-const r1 = (v: number) => +v.toFixed(1);
+export interface Play extends PlayDef { early: number; late: number; seEarly: number; seLate: number; n: number; verdict: Verdict; won?: { early: number; late: number } }
+export type Verdict = 'holds' | 'unproven' | 'nothing';
+const r1 = (v: number) => +v.toFixed(1), verdict = (za: number, zb: number): Verdict => (za * zb > 0 && Math.min(Math.abs(za), Math.abs(zb)) >= 2 ? 'holds' : Math.max(Math.abs(za), Math.abs(zb)) >= 2 ? 'unproven' : 'nothing');
 export function judge(rows: Record<Moment, Row[]>): { plays: Play[]; follow: Follow[] } | null {
   if (rows.hit.filter(r => r.early).length < 300 || rows.hit.filter(r => !r.early).length < 300) return null;   // a quick build of a few teams is too little to say anything
   const plays = PLAYS.map(p => {
     const l = rows[p.at].filter(r => r.x[p.id] != null), y = (r: Row) => (p.outcome ? r.y! : p.side === 'atk' ? r.win : 1 - r.win), ctl = (l[0]?.c ?? []).slice(0, p.id === 'fast' ? 2 : undefined).map((_, i) => (r: Row) => r.c[i]);   // timing cannot be held equal for a play that is about timing
     const [a, b] = [true, false].map(e => within(l.filter(r => r.early === e), [r => r.x[p.id]!, ...ctl], y)), za = a.w[0] / a.se[0], zb = b.w[0] / b.se[0];
-    return { ...p, early: r1(a.w[0]), late: r1(b.w[0]), seEarly: r1(a.se[0]), seLate: r1(b.se[0]), n: a.n + b.n, verdict: za * zb > 0 && Math.min(Math.abs(za), Math.abs(zb)) >= 2 ? 'holds' : Math.max(Math.abs(za), Math.abs(zb)) >= 2 ? 'unproven' : 'nothing' } as Play;
+    // A play that is about trading still has to win rounds: the verdict is about winning, for every play.
+    const W = p.outcome ? [true, false].map(e => within(l.filter(r => r.early === e), [r => r.x[p.id]!, ...ctl], r => (p.side === 'atk' ? r.win : 1 - r.win))) : null, [wa, wb] = W ? W.map(q => q.w[0] / q.se[0]) : [za, zb];
+    return { ...p, early: r1(a.w[0]), late: r1(b.w[0]), seEarly: r1(a.se[0]), seLate: r1(b.se[0]), n: a.n + b.n, verdict: verdict(wa, wb), ...(W ? { won: { early: r1(W[0].w[0]), late: r1(W[1].w[0]) } } : {}) } as Play;
   });
   return { plays, follow: [follow(rows.hit, plays, 'atk', 'hit'), follow(rows.hit, plays, 'def', 'hit'), follow(rows.plant, plays, 'def', 'plant')].filter(f => f != null) };
 }
@@ -134,4 +137,34 @@ function follow(all: Row[], plays: Play[], side: 'atk' | 'def', at: Moment): Fol
   const late = l.filter(r => !r.early), order = [...late].sort((a, b) => score(a) - score(b)), low = score(order[Math.floor(order.length / 3)]), high = score(order[Math.floor((2 * order.length) / 3)]);
   const ends = late.filter(r => score(r) >= high || score(r) <= low), avg = (q: Row[]) => q.reduce((s, r) => s + y(r), 0) / Math.max(1, q.length), f = within(ends, [r => (score(r) >= high ? 1 : 0), ...ctl], y);
   return { side, at, plays: use, rounds: ends.length, most: +avg(ends.filter(r => score(r) >= high)).toFixed(3), least: +avg(ends.filter(r => score(r) <= low)).toFixed(3), points: r1(f.w[0]), se: r1(f.se[0]) };
+}
+
+/** The plays again as rules that a round kept or broke, for looking back at a team's own rounds. */
+const RULES: { id: string; side: 'atk' | 'def'; at: Moment; kept: (v: number) => boolean; name: string; broke: string }[] = [
+  { id: 'empty', side: 'atk', at: 'hit', kept: v => v >= -2, name: 'Hit a site with two defenders or fewer close', broke: 'three or more defenders were within 35 m of the site' },
+  { id: 'angles', side: 'atk', at: 'hit', kept: v => v >= 0.67, name: 'Come at the site from more than one side', broke: 'everybody came from about the same side' },
+  { id: 'gap', side: 'atk', at: 'hit', kept: v => v >= 1, name: 'Keep 5 m between teammates on the site', broke: 'teammates on the site stood closer than 5 m' },
+  { id: 'near', side: 'def', at: 'hit', kept: v => v >= 2, name: 'Have two defenders close when they arrive', broke: 'fewer than two defenders were within 25 m of the site' },
+  { id: 'arrive', side: 'def', at: 'hit', kept: v => v >= 1, name: 'Use utility as they arrive', broke: 'no utility went toward the site as they arrived' },
+  { id: 'retake', side: 'def', at: 'plant', kept: v => v === 1, name: 'Start the retake inside 20 s', broke: 'the first fight came later than 20 s after the plant' },
+  { id: 'closer', side: 'def', at: 'plant', kept: v => v >= 1, name: 'Have somebody close at the plant', broke: 'nobody was within 30 m of the spike' },
+];
+export interface Rule { id: string; side: 'atk' | 'def'; name: string; broke: string; early: number; late: number; kept: number; verdict: Verdict }
+/** What keeping each rule was worth in earlier and in later matches, in points of win chance. */
+export const rules = (rows: Record<Moment, Row[]>): Rule[] => RULES.map(({ kept, at, ...q }) => {
+  const l = rows[at].filter(r => r.x[q.id] != null), ctl = (l[0]?.c ?? []).map((_, i) => (r: Row) => r.c[i]);
+  const [a, b] = [true, false].map(e => within(l.filter(r => r.early === e), [r => (kept(r.x[q.id]!) ? 1 : 0), ...ctl], r => (q.side === 'atk' ? r.win : 1 - r.win)));
+  return { ...q, early: r1(a.w[0]), late: r1(b.w[0]), kept: +(l.filter(r => kept(r.x[q.id]!)).length / Math.max(1, l.length)).toFixed(2), verdict: verdict(a.w[0] / a.se[0], b.w[0] / b.se[0]) };
+});
+
+/** A team's own record on each rule in the given matches. lost: the rounds that broke it and were lost, newest first [index into games, round, x, y, when they hit in ms; 0: at the plant]. */
+export interface Review { id: string; kept: number; n: number; usual: number; lost: [number, number, number, number, number][] }
+export function review(rows: Record<Moment, Row[]>): (team: string, map: string, games: Map<number, number>) => Review[] {
+  const by = new Map<string, Row[]>(), all = new Map<string, [number, number]>();
+  for (const q of RULES) for (const r of rows[q.at]) { const v = r.x[q.id]; if (v == null) continue; const k = `${q.id}|${q.side === 'atk' ? r.atk : r.def}|${r.map}`, l = by.get(k); if (l) l.push(r); else by.set(k, [r]); const u = all.get(q.id + r.map) ?? [0, 0]; all.set(q.id + r.map, [u[0] + (q.kept(v) ? 1 : 0), u[1] + 1]); }
+  return (team, map, games) => RULES.flatMap(q => {
+    const l = (by.get(`${q.id}|${team}|${map}`) ?? []).filter(r => games.has(r.gi)), u = all.get(q.id + map); if (l.length < 8 || !u) return [];
+    const lost = l.filter(r => !q.kept(r.x[q.id]!) && (q.side === 'atk') !== (r.win === 1)).map(r => [games.get(r.gi)!, r.n, Math.round(r.p![0]), Math.round(r.p![1]), q.at === 'hit' ? Math.round(r.c[2] * 60000) : 0] as [number, number, number, number, number]).sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+    return [{ id: q.id, kept: l.filter(r => q.kept(r.x[q.id]!)).length, n: l.length, usual: +(u[0] / u[1]).toFixed(2), lost: lost.slice(0, 24) }];
+  });
 }

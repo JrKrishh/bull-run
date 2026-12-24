@@ -1,45 +1,73 @@
-// A team's pace and spending: how soon they hit, how much utility goes out early, how often they field an Operator.
-// These carry over from match to match (checked below); win rates per site do not. Counted against the usual for each
-// map, so a slow map does not make a team look slow.
+// How a team plays, compared with every other team on the same map: how soon they hit, how much utility goes out early,
+// whether somebody always stays behind. Teams differ less than people think, so a trait may only be mentioned if being
+// that far from the usual came true again in later matches, in that direction. Win rates per site never did.
 import type { GameRef } from './predict.ts';
-import { econ, sitesOf, type Callout } from './round.ts';
+import type { Moment, Row } from './plays.ts';
+import { deathTime, econ, posNear, rounds, sitesOf, type Callout } from './round.ts';
 import { attackPlan } from './strategy.ts';
 
-export const TRAITS = ['hitTime', 'atkUtil', 'defUtil', 'operator'] as const;
-export type Trait = (typeof TRAITS)[number];
-export interface Style { value: number; usual: number; rounds: number }      // expected next match, usual on this map, rounds behind it
-const PULL = 30, FADE = 0.97;                                                // chosen on the 40-70% stretch of matches
+/** Whose trait it is; pull: rounds the usual weighs; fade: weight kept per match of age (both chosen on the 40-70% stretch of matches); step: how far from the usual before it is worth a word. */
+const SET = {
+  hitTime: ['atk', 30, 0.97, 2], atkUtil: ['atk', 30, 0.97, 0.4], defUtil: ['def', 30, 0.97, 0.4], operator: ['def', 30, 0.97, 0.05],
+  lurk: ['atk', 120, 0.99, 0.04], earlyAtk: ['atk', 60, 0.97, 0.04], earlyDef: ['def', 30, 0.94, 0.04], force: ['any', 15, 0.94, 0.05], save: ['def', 60, 0.94, 0.04],
+  tradeAtk: ['atk', 60, 0.94, 0.04], arrive: ['def', 120, 0.99, 0.1], push: ['def', 120, 0.99, 0.08],
+} as const satisfies Record<string, readonly ['atk' | 'def' | 'any', number, number, number]>;
+export type Trait = keyof typeof SET;
+export const TRAITS = Object.keys(SET) as Trait[];
+/** Expected next match, the usual on this map, rounds behind it, and whether it may be said that they are above or below the usual. */
+export interface Style { value: number; usual: number; rounds: number; stands: 'high' | 'low' | null }
 
-/** One value per trait for a full-buy round (null when the round says nothing about it). */
-function read(g: ReturnType<GameRef['load']>, r: (typeof g)['rounds'][number], cs: Callout[]): { atk: string; def: string; v: Record<Trait, number | null> } | null {
-  const A = g.players.flatMap((p, i) => (p.team === r.atk ? [i] : [])), D = g.players.flatMap((p, i) => (p.team !== r.atk ? [i] : []));
-  if (A.length !== 5 || D.length !== 5 || econ(r, A) !== 'full' || econ(r, D) !== 'full') return null;
-  const early = (ss: number[]) => r.casts.filter(c => ss.includes(c.s) && c.sl !== 'PASSIVE' && c.t >= 0 && c.t < 15000).length, t = attackPlan(r, A, cs, sitesOf(cs)).t;
-  return { atk: r.atk, def: g.players[D[0]].team, v: { hitTime: t != null && t >= 8000 ? t / 1000 : null, atkUtil: early(A), defUtil: early(D), operator: D.some(s => r.gun[s] === 'operator') ? 1 : 0 } };
+export interface Seen { gi: number; who: string; base: string; v: number }
+export interface Said { said: number; was: number; usual: number; w: number }
+/** Goes through the matches in order: says how far `who` will be from the usual of its `base`, then looks, then learns. */
+export function lean(seen: Seen[], games: number, pull: number, fade: number, split = 0.7, min = 15) {
+  const usual = new Map<string, { s: number; n: number }>(), who = new Map<string, { s: number; n: number; all: number }>(), test: Said[] = [], off = (t: { s: number; n: number }) => t.s / (t.n + pull);
+  for (let i = 0; i < seen.length; ) {
+    const now = new Map<string, Seen[]>(); let j = i; for (; j < seen.length && seen[j].gi === seen[i].gi; j++) { const k = `${seen[j].who}|${seen[j].base}`, l = now.get(k); if (l) l.push(seen[j]); else now.set(k, [seen[j]]); }
+    for (const l of now.values()) {
+      const U = usual.get(l[0].base); if (!U || U.n < 50) continue;
+      const avg = U.s / U.n, T = who.get(l[0].who) ?? { s: 0, n: 0, all: 0 };
+      if (seen[i].gi / games >= split && T.all >= min) test.push({ said: avg + off(T), was: l.reduce((q, o) => q + o.v, 0) / l.length, usual: avg, w: l.length });
+      T.s = (T.s + l.reduce((q, o) => q + o.v - avg, 0)) * fade; T.n = (T.n + l.length) * fade; T.all += l.length; who.set(l[0].who, T);
+    }
+    for (const l of now.values()) for (const o of l) { const U = usual.get(o.base) ?? { s: 0, n: 0 }; U.s += o.v; U.n++; usual.set(o.base, U); }
+    i = j;
+  }
+  return { test, usual: (base: string) => { const U = usual.get(base); return U && U.n >= 50 ? U.s / U.n : null; },
+    of: (id: string) => { const T = who.get(id); return T && T.all >= min ? { off: off(T), rounds: T.all } : null; } };
 }
 
-export function styles(games: GameRef[], callouts: Map<string, Callout[]>, split = 0.7) {
-  const usual = new Map<string, { s: number; n: number }>(), team = new Map<string, { s: number; n: number; all: number }>();
-  const err = Object.fromEntries(TRAITS.map(t => [t, { plain: 0, ours: 0 }])) as Record<Trait, { plain: number; ours: number }>;
-  const side = (t: Trait) => (t === 'hitTime' || t === 'atkUtil' ? 'atk' : 'def') as 'atk' | 'def';
+/** Every time a team was said to be at least `step` above (or below) the usual: how far off they were said to be, and were. It holds if at least half of it came. */
+export interface Held { said: number; was: number; rounds: number; holds: boolean }
+export function held(test: Said[], step: number, up: boolean): Held {
+  const l = test.filter(q => (up ? q.said - q.usual : q.usual - q.said) >= step), w = l.reduce((s, q) => s + q.w, 0), avg = (f: (q: Said) => number) => +(l.reduce((s, q) => s + q.w * f(q), 0) / Math.max(1, w)).toFixed(3), said = avg(q => q.said - q.usual), was = avg(q => q.was - q.usual);
+  return { said, was, rounds: w, holds: w >= 200 && was / said >= 0.5 };
+}
+
+export function styles(games: GameRef[], callouts: Map<string, Callout[]>, rows: Record<Moment, Row[]>) {
+  const seen = Object.fromEntries(TRAITS.map(t => [t, [] as Seen[]])) as Record<Trait, Seen[]>;
   games.forEach((ref, gi) => {
-    const g = ref.load(), cs = callouts.get(g.map); if (!cs?.length) return;
-    const rs = g.rounds.map(r => read(g, r, cs)).filter(r => r != null);
-    for (const t of TRAITS) {
-      const mk = `${t}|${g.map}`, M = usual.get(mk) ?? { s: 0, n: 0 }, avg = M.n ? M.s / M.n : null, by = new Map<string, number[]>();
-      for (const r of rs) if (r.v[t] != null) by.set(r[side(t)], [...(by.get(r[side(t)]) ?? []), r.v[t]!]);
-      for (const [id, vs] of by) {
-        const k = `${t}|${id}`, T = team.get(k) ?? { s: 0, n: 0, all: 0 }, now = vs.reduce((a, b) => a + b, 0) / vs.length;
-        if (avg != null && M.n >= 50) {
-          if (gi / games.length >= split && vs.length >= 3) { err[t].plain += vs.length * (now - avg) ** 2; err[t].ours += vs.length * (now - avg - T.s / (T.n + PULL)) ** 2; }
-          T.s = (T.s + vs.reduce((q, v) => q + v - avg, 0)) * FADE; T.n = (T.n + vs.length) * FADE; T.all += vs.length; team.set(k, T);
-        }
-      }
-      for (const vs of by.values()) for (const v of vs) { M.s += v; M.n++; }
-      usual.set(mk, M);
+    const g = ref.load(), cs = callouts.get(g.map); if (!cs?.length) return; const sites = sitesOf(cs);
+    for (const { r, A, D, def } of rounds(g)) {
+      const put = (t: Trait, who: string, v: number | null) => { if (v != null) seen[t].push({ gi, who, base: g.map, v }); }, ea = econ(r, A), ed = econ(r, D);
+      if (r.n === 2 || r.n === 14) { const before = g.rounds.find(q => q.n === r.n - 1)?.win; if (before) put('force', before === r.atk ? def : r.atk, (before === r.atk ? ed : ea) === 'eco' ? 0 : 1); }
+      if (r.plant) { const left = (ss: number[]) => ss.filter(s => deathTime(r, s) > r.plant!.t).length; if (left(D) && left(D) < left(A)) put('save', def, r.defuse || r.kills.some(k => k.t > r.plant!.t) ? 0 : 1); }
+      if (ea !== 'full' || ed !== 'full') continue;
+      const early = (ss: number[]) => r.casts.filter(c => ss.includes(c.s) && c.sl !== 'PASSIVE' && c.t >= 0 && c.t < 15000).length, hit = attackPlan(r, A, cs, sites), t = hit.t != null && hit.t >= 8000 ? hit.t : null, st = sites.find(s => s.sup === hit.site);
+      put('hitTime', r.atk, t == null ? null : t / 1000); put('atkUtil', r.atk, early(A)); put('defUtil', def, early(D)); put('operator', def, D.some(s => r.gun[s] === 'operator') ? 1 : 0);
+      const k = r.kills.find(q => q.k >= 0 && q.v >= 0 && D.includes(q.k) !== D.includes(q.v)); if (k) { put('earlyAtk', r.atk, k.t < 20000 ? 1 : 0); put('earlyDef', def, k.t < 20000 ? 1 : 0); }
+      if (t != null && st) { const p = A.filter(s => deathTime(r, s) > t).map(s => posNear(r, s, t, 3500)).filter(q => q != null); if (p.length >= 4) put('lurk', r.atk, p.some(q => Math.hypot(q[0] - st.x, q[1] - st.y) > 4500) ? 1 : 0); }
     }
   });
+  const from = (l: Row[], id: 'arrive' | 'push' | 'tradeAtk') => { for (const r of l) if (r.x[id] != null) seen[id].push({ gi: r.gi, who: SET[id][0] === 'atk' ? r.atk : r.def, base: r.map, v: r.x[id]! }); };
+  from(rows.hit, 'arrive'); from(rows.early, 'push'); from(rows.first, 'tradeAtk');
+  const L = Object.fromEntries(TRAITS.map(t => [t, lean(seen[t], games.length, SET[t][1], SET[t][2])])) as Record<Trait, ReturnType<typeof lean>>;
+  const came = Object.fromEntries(TRAITS.map(t => [t, { high: held(L[t].test, SET[t][3], true), low: held(L[t].test, SET[t][3], false) }])) as Record<Trait, Record<'high' | 'low', Held>>;
   /** What to expect of a team on a map next match; null where the data is too thin. */
-  const of = (id: string, map: string) => Object.fromEntries(TRAITS.map(t => { const M = usual.get(`${t}|${map}`), T = team.get(`${t}|${id}`); return [t, M && M.n >= 50 && T && T.all >= 15 ? { value: +(M.s / M.n + T.s / (T.n + PULL)).toFixed(2), usual: +(M.s / M.n).toFixed(2), rounds: T.all } : null]; })) as Record<Trait, Style | null>;
-  return { of, better: Object.fromEntries(TRAITS.map(t => [t, +(100 * (1 - err[t].ours / Math.max(1e-9, err[t].plain))).toFixed(1)])) as Record<Trait, number> };
+  const of = (id: string, map: string) => Object.fromEntries(TRAITS.map(t => {
+    const u = L[t].usual(map), q = L[t].of(id); if (u == null || !q) return [t, null];
+    const way = q.off >= SET[t][3] ? 'high' : q.off <= -SET[t][3] ? 'low' : null;
+    return [t, { value: +(u + q.off).toFixed(2), usual: +u.toFixed(2), rounds: q.rounds, stands: way && came[t][way].holds ? way : null }];
+  })) as Record<Trait, Style | null>;
+  return { of, held: came };
 }

@@ -5,13 +5,15 @@
 Pick your team, the opponent and the map. You get a plan in four parts: when they attack, when you attack, after the plant, and what they can read in *you*.
 
 1. **What they will probably do.** Every habit is a forecast for the **next** match, not a count of the past: where their early utility sends them, which way they come in, how soon they hit, who holds the Operator, where each defender sets up.
-2. **What works against it.** Before the strategist may recommend anything, that advice was measured on every round in the data, and had to hold in the early matches *and* again in the later ones. Of 21 common pieces of advice, 9 held up. The other 12 are listed as not proven or thrown out, and the strategist may not recommend the common ones: faking first, splitting, hitting fast, pushing up, moving people early, or hitting the site they lose most.
-3. **An AI that explains it.** A language model gives jobs to your players and says why. A strong model writes the calls itself from the evidence: Claude, if you are signed in to its command line, or an open 27-billion-parameter model on a rented Hugging Face GPU. A small local model through Ollama (free) gets a narrower job: it takes the calls the evidence engine has already worked out, hands out the jobs and explains them.
-4. **A fact checker that does not trust the AI.** Every call must cite its evidence. Code then checks each number, player, agent and place against that evidence, refuses thrown-out advice, and refuses claims about the opponent that cite no habit of theirs. A refused call gets one rewrite, then it is thrown away and the built-in call stands. The screen says how many passed.
-5. **One click to the proof.** Each call is drawn on the map, and "Watch 12 rounds" replays the real rounds behind it, seen from above on a map drawn only from where pros have stood (no Riot artwork).
-6. **Ask it.** "What if they get the Operator?" is answered from the same evidence, through the same checker. An answer that still fails after one rewrite is shown with a warning saying what is wrong with it.
+2. **What works against it.** Before the strategist may recommend anything, that advice was measured on every round in the data, and had to hold in the early matches *and* again in the later ones. Of 21 common pieces of advice, 7 held up. The other 14 are listed as not proven or thrown out, and the strategist may not recommend the ones that were thrown out, such as faking first, splitting, hitting fast, pushing up, moving people early, or hitting the site they lose most.
+3. **What sets them apart.** Most habits are everybody's habits. The top of the plan names up to four things this opponent or one of its players does differently from other teams on the map (who takes the first fight, who comes late, whether they have the Operator less than others), what to expect because of it, and the rounds to watch.
+4. **An AI that explains it.** A language model gives jobs to your players and says why. A strong model writes the calls itself from the evidence: Claude, if you are signed in to its command line, or an open 27-billion-parameter model on a rented Hugging Face GPU. A small local model through Ollama (free) gets a narrower job: it takes the calls the evidence engine has already worked out, hands out the jobs and explains them.
+5. **A fact checker that does not trust the AI.** Every call must cite its evidence. Code then checks each number, player, agent and place against that evidence, refuses thrown-out advice, and refuses claims about the opponent that cite no habit of theirs. A refused call gets one rewrite, then it is thrown away and the built-in call stands. The screen says how many passed.
+6. **One click to the proof.** Each call is drawn on the map, and "Watch 12 rounds" replays the real rounds behind it, seen from above on a map drawn only from where pros have stood (no Riot artwork).
+7. **Your own rounds.** The same plays, held against your team's last games on the map: how often you did each one, how often every team does, and the rounds you lost without it, ready to watch.
+8. **Ask it.** "What if they get the Operator?" shows the matching evidence at once. The AI's answer follows, from the same evidence and through the same checker (4 to 10 s with a 4-billion-parameter model on a laptop); one that still fails after a rewrite is not shown.
 
-No model installed? The plan still works: the same evidence written out in plain words, without AI.
+No model installed? The plan still works: the same evidence written out in plain words, and questions find the evidence without AI.
 
 **Player files** open up one opponent on one map: where they set up, move, aim and die, how they do with each gun, and the team's strategies. **Practice** turns the opponent's rounds into drills for players who want to learn the reads, with spaced repetition, a model to beat, a before-and-after test and a coach board.
 
@@ -34,7 +36,7 @@ npm run prep     # reads ../stl-grid-data, writes local-data/ (35 to 60 min on 8
 npm run dev      # http://localhost:5400
 ```
 
-**The AI writer** is optional. With [Ollama](https://ollama.com) running and any chat model pulled (`ollama pull qwen3:4b`), "Let the AI write it" appears. If the `claude` command line is installed and signed in, it is offered too. `STRATEGIST_MODEL` picks another Ollama model, `STRATEGIST_CLAUDE=off` hides Claude. Plans are kept in `local-data/plans/` until the data is rebuilt.
+**The AI writer** is optional. With [Ollama](https://ollama.com) running and any chat model pulled (`ollama pull qwen3:4b`), "Let the AI write it" appears. If the `claude` command line is installed and signed in, it is offered too. `STRATEGIST_MODEL` picks another Ollama model, `STRATEGIST_CLAUDE=off` hides Claude. Plans are kept in `local-data/plans/` until the opponent plays the map again.
 
 `npm run plans` writes the plans for both Cloud9 teams against everyone they share an event with, so the app opens on them. `npm run plans -- --gpu` does it on a Hugging Face GPU: it starts one private job that serves Qwen3.6 27B, writes from this machine, and stops the job when it is done or if anything goes wrong (hard limit one hour, $2.50 an hour at the time of writing). It needs `hf auth login` and some credit. Name one matchup to write just that: `npm run plans -- --gpu 79 1079 lotus`.
 
@@ -86,7 +88,8 @@ The forecast counts recent matches more, treats rounds of one match as partly th
 | Save utility for the moment they arrive (each ability) | +2.4 | +1.5 |
 | Start the retake inside 20 s | +10.4 | +7.9 |
 | Have one more defender close at the plant | +2.3 | +1.6 |
-| Teammate within 10 m of the first fight: chance that a first death is traded | +21 | +19 to +23 |
+
+A teammate within 10 m of the first fight makes a trade far more likely (+21 points earlier, +19 to +23 later), but we could not show that it wins more rounds (attacking +1.6 ±1.1 and +2.0 ±1.7, defending +0.1 and +0.4). So it is listed as "not proven", next to playing the planted spike from distance and holding from different spots.
 
 | Thrown out or not proven | Earlier | Later |
 |---|---|---|
@@ -100,7 +103,23 @@ The forecast counts recent matches more, treats rounds of one match as partly th
 
 **Does following the plan go with winning?** The plays and weights were taken from the early matches only, then every later round was scored by how closely it followed them. The third that followed most, against the third that followed least, inside the same match with the same players alive: **+7.1 ±2.0 points attacking a site, +8.0 ±1.8 defending a hit, +5.8 ±1.5 retaking.**
 
+**The same plays as yes-or-no rules**, for looking back at your own rounds (`rules` and `review` in `prep/plays.ts`). All seven held in both periods: at most two defenders within 35 m of the site (+6.6, +5.7), two defenders close when they arrive (+6.8, +6.1), the retake inside 20 s (+10.4, +7.9), 5 m between teammates on the site (+4.5, +5.1), more than 60° between the attackers (+3.8, +5.1), utility as they arrive (+4.7, +3.8), somebody within 30 m of the plant (+5.6, +5.0). A team is only told it does less than others when its rounds are enough to say so. This is a look back, not a forecast: teams drift back to the usual.
+
 These things go together with winning. That is not proof that they cause it. And this tests the advice, not the AI's wording: no team has played a match with a plan from this tool.
+
+## What makes a team different, and does it last?
+
+We first counted how many of our own 169 Cloud9 plans said anything about the opponent that was not true of every team: 102 did, 67 did not. So `prep/style.ts` and `prep/roles.ts` compare a team with all others on the map, and a player with all others on the agent. A difference may only be shown if differences that large, in that direction, came at least half as strong in later matches (last 30%, at least 200 rounds).
+
+| Said about a player | Any player | Said | Came |
+|---|---|---|---|
+| Takes the first fight, attacking | 20% | 36% | **34%** |
+| Takes the first fight, defending | 20% | 32% | **30%** |
+| Is first on the site | 22% | 40% | **39%** |
+| Is far away as the others hit | 7% | 18% | **20%** |
+| Has the Operator | 5% | 25% | **26%** |
+
+Teams that use more early utility, have fewer Operators, fight earlier, stay closer together or bring everybody to the hit kept doing so too. Not everything did: teams that had been slow to hit were not slow in their next matches, so the app no longer calls anybody patient. Buying after a lost pistol round and saving after a plant had too few rounds to say. Now 167 of the 169 plans name at least one thing that sets the opponent apart, and most name four.
 
 ## How good are the predictions?
 
@@ -120,7 +139,7 @@ What we learned, including what did not work: a player's own past added **nothin
 
 Two more habits joined the forecast for the game plan, set on the 40–70% stretch and checked on the last 30%: the way into a site (said 74%, came true 79%) and where they stand after a plant (never strong: no team reaches 70%). How much early utility a team uses and how often it buys an Operator carry over to the next match (errors 7 to 10% smaller than guessing the map's average); its timing does a little (3.5%). Win rates per site do not, so the plan never says "their B is weak".
 
-Every habit sentence shows its sample size. Decks use the team's last 16 games on the map.
+Habit sentences show their sample size. Decks use the team's last 16 games on the map.
 
 ## What the fact checker cannot do
 

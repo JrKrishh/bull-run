@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import type { Deck, ForecastFile, Index, MapData } from '../src/data.ts';
-import { buildPack, complete, ideaFor, PHASES, plainPlan, problems, type Call, type Pack, type Phase, type Plan } from '../src/gameplan.ts';
+import { buildPack, complete, ideaFor, PHASES, plainPlan, problems, search, type Call, type Evidence, type Pack, type Phase, type Plan } from '../src/gameplan.ts';
 
 const OUT = path.resolve('local-data'), OLLAMA = process.env.OLLAMA_HOST?.replace(/^(?!http)/, 'http://') ?? 'http://127.0.0.1:11434';
 const read = <T,>(f: string): T => JSON.parse(readFileSync(path.join(OUT, f), 'utf8')) as T;
@@ -60,7 +60,7 @@ export async function writers(): Promise<Writer[]> {
 
 // ---------- Writing ----------
 export const rules = (K: Pack) => `You are the strategy coach of ${K.us}, a professional VALORANT team. The next match is against ${K.them} on ${K.map}. You write calls for your players: short, plain, direct sentences ("you").
-You get a list of evidence. Ids starting with T are habits of ${K.them}. Y is your own team. W is advice that was measured and works. L is advice that pointed the right way both times it was measured, but not for certain. X is advice that was tested and made no reliable difference.
+You get a list of evidence. Ids starting with T are habits of ${K.them}. Y is your own team. W is advice that was measured and works. L is advice that pointed the right way both times it was measured, but that is not proven to win rounds. X is advice that was tested and made no reliable difference.
 Rules:
 1. Build each call by joining what they will do (T) with what works (W): when it happens, what to do, and which of your players does it.
 2. "cites" lists the ids the call is built on, usually two to four. Put ids only in "cites", never in the sentences.
@@ -142,10 +142,20 @@ export async function writePlan(w: Writer, K: Pack, tell: (e: object) => void = 
   return { writer: w.name, idea, calls, check: count };
 }
 
+const TALK = (K: Pack) => `You are a coach of ${K.us}, a VALORANT team that plays ${K.them} next, on ${K.map}. A player asks you something. Under the question is everything you know about it.
+Answer in two short sentences: what we know, then what that means for your players. Say only what is written there. If it says something made no difference, say it is not worth doing. No numbers. Players are "they", never "he" or "she".`;
+/** A question, answered from the evidence. A small model gets only the lines that match it: among forty it overlooked the right one and said there was none. */
 export async function answer(w: Writer, K: Pack, question: string): Promise<{ answer: string; cites: string[]; problems: string[] }> {
-  const ask = async (more = '') => { const r = await w.ask(rules(K), `Evidence:\n${lines(K, () => true)}\n\nA player asks: ${JSON.stringify(question.slice(0, 300))}\nAnswer in two to four sentences from the evidence. If the evidence does not cover it, say so.${more}`, { type: 'object', properties: { answer: CALL.properties.do, cites: { ...CALL.properties.cites, minItems: 1 } }, required: ['answer', 'cites'], additionalProperties: false }); const c = tidy(K, { do: r.answer, cites: r.cites }, 'defend', true); return { c, bad: c.do.split(/\s+/).length < 8 ? ['does not answer the question'] : problems(K, c).filter(b => !new RegExp(`\\b${b.match(/^talks about ([A-C]),/)?.[1] ?? '-'}\\b`).test(question)) }; };   // it may repeat a site the question named
+  const best = search(K, question, 6), few = !w.free && best.length > 0, q = JSON.stringify(question.slice(0, 300)), ids = best.map(e => e.id), text = CALL.properties.do;
+  const ask = async (more = '') => {
+    const r = few ? { ...await w.ask(TALK(K), `The player asks: ${q}\n\n${best.map(e => `- ${e.brief}${e.so ? ` For your players: ${e.so}` : ''}`).join('\n')}${more}`, { type: 'object', properties: { answer: text }, required: ['answer'], additionalProperties: false }), cites: ids }
+      : await w.ask(rules(K), `Evidence:\n${lines(K, () => true)}\n\nA player asks: ${q}${ids.length ? `\nThese lines match the question best: ${ids.join(', ')}.` : ''}\nAnswer in two to four sentences from the evidence. If the evidence does not cover it, say so.${more}`, { type: 'object', properties: { answer: text, cites: { ...CALL.properties.cites, minItems: 1 } }, required: ['answer', 'cites'], additionalProperties: false });
+    const c = tidy(K, { do: r.answer, cites: r.cites }, 'defend', true), none = /\bevidence\b[^.]{0,20}\b(?:not|no|nothing)\b/i.test(c.do);
+    return { c, none, bad: c.do.split(/\s+/).length < (few ? 4 : 8) ? ['does not answer the question'] : ids.length && none ? [`says the evidence does not cover it, but ${ids[0]} does`]
+      : problems(K, c).filter(b => !new RegExp(`\\b${b.match(/^talks about ([A-C]),/)?.[1] ?? '-'}\\b`).test(question)) };   // it may repeat a site the question named
+  };
   let r = await ask(); if (r.bad.length) r = await ask(`\nYour last answer was refused by the fact checker because it ${r.bad.join('; it ')}. Avoid that.`);
-  return { answer: r.c.do, cites: r.c.cites.filter(id => K.evidence.some(e => e.id === id)), problems: r.bad };
+  return { answer: r.c.do, cites: r.none ? [] : r.c.cites.filter(id => K.evidence.some(e => e.id === id)), problems: r.bad };
 }
 
 // ---------- The endpoint ----------
@@ -154,15 +164,18 @@ export function packFor(us: string, them: string, map: string): Pack {
   const mine = existsSync(path.join(OUT, 'decks', `${us}__${map}.json`)) ? read<Deck>(`decks/${us}__${map}.json`) : null;
   return buildPack(read<Deck>(`decks/${them}__${map}.json`), mine, read<Index>('index.json').teams.find(t => t.id === us)?.name ?? 'Your team', read<MapData>(`maps/${map}.json`), read<ForecastFile>('forecast.json'));
 }
-// Plans are kept until the data is rebuilt.
+// Plans are kept until the opponent plays another match on the map. They cite evidence by a name that survives a rebuild ("them/route:B", "play:near"), not by its place in the list.
+export const nameOf = (e: Evidence) => (e.group === 'them' || e.group === 'you' ? `${e.group}/${e.key}` : e.key), dataOf = (them: string, map: string) => { const { games } = read<Deck>(`decks/${them}__${map}.json`); return `${games[0].date} ${games.length}`; };
 const planFile = (us: string, them: string, map: string, writer: string) => path.join(OUT, 'plans', `${us}-${them}__${map}.${writer}.json`);
 export function savePlan(us: string, them: string, map: string, writer: string, plan: Plan) {
-  const file = planFile(us, them, map, writer); mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ built: read<Index>('index.json').built, plan }));
+  const file = planFile(us, them, map, writer), K = packFor(us, them, map), calls = plan.calls.map(c => ({ ...c, cites: c.cites.map(id => nameOf(K.evidence.find(e => e.id === id)!)) }));
+  mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ data: dataOf(them, map), plan: { ...plan, calls } }));
 }
 export function planFor(us: string, them: string, map: string, writer: string): Plan | null {
   const K = packFor(us, them, map), file = planFile(us, them, map, writer); if (!existsSync(file)) return null;
-  const { built, plan } = JSON.parse(readFileSync(file, 'utf8')) as { built: string; plan: Plan };
-  if (built !== read<Index>('index.json').built) return null;
+  const { data, plan } = JSON.parse(readFileSync(file, 'utf8')) as { data: string; plan: Plan };
+  if (data !== dataOf(them, map)) return null;
+  const ids = new Map(K.evidence.map(e => [nameOf(e), e.id])); plan.calls = plan.calls.map(c => ({ ...c, cites: c.cites.map(n => ids.get(n) ?? n) }));   // evidence that is gone keeps its name, and the checker drops the call
   // Checked again on every read: the rules may be stricter than when it was written. A phase left empty gets its built-in calls.
   const plain = plainPlan(K).calls.map(c => ({ ...c, plain: true })), calls: Call[] = [];
   for (const p of Object.keys(PHASES) as Phase[]) { const kept = plan.calls.filter(c => c.phase === p && !problems(K, c).length); calls.push(...(kept.length ? kept : plain.filter(c => c.phase === p))); }

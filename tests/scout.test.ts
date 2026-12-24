@@ -2,9 +2,10 @@
 import { describe, expect, it } from 'vitest';
 import { expect as forecastOf, forecast, heldGames, SETTINGS } from '../prep/forecast.ts';
 import type { Game, Round } from '../prep/extract.ts';
-import { judge, within, type Row } from '../prep/plays.ts';
+import { judge, review, rules, within, type Row } from '../prep/plays.ts';
+import { held, lean, type Seen } from '../prep/style.ts';
 import type { Deck, Drill, ForecastFile, Habit } from '../src/data.ts';
-import { buildPack, complete, goodIdea, ideaFor, plainPlan, problems } from '../src/gameplan.ts';
+import { buildPack, complete, different, goodIdea, ideaFor, plainPlan, problems, search } from '../src/gameplan.ts';
 import { practiceDeck } from '../src/habits.ts';
 import { formFor, forms, gain } from '../src/matchday.ts';
 
@@ -41,21 +42,41 @@ describe('what to expect next match', () => {
 describe('measuring advice', () => {
   // Deterministic noise. Play "gap" is worth +20 points, "fake" nothing; some matches are simply easier to win.
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const rows: Row[] = Array.from({ length: 9000 }, (_, i) => { const m = Math.floor(i / 10), easy = (m % 5) / 10, gap = rnd() < 0.3 + easy ? 1 : 0, fake = rnd() < 0.5 ? 1 : 0; return { g: `${m}`, early: m < 600, win: rnd() < 0.2 + easy + 0.2 * gap ? 1 : 0, c: [0, rnd(), rnd()], x: { gap, fake } }; });
+  const rows: Row[] = Array.from({ length: 9000 }, (_, i) => { const m = Math.floor(i / 10), easy = (m % 5) / 10, gap = rnd() < 0.3 + easy ? 1 : 0, fake = rnd() < 0.5 ? 1 : 0; return { g: `${m}`, gi: m, n: i % 10, map: 'm', atk: 'T', def: 'U', early: m < 600, win: rnd() < 0.2 + easy + 0.2 * gap ? 1 : 0, c: [0, rnd(), rnd()], x: { gap, fake } }; });
   it('finds what a play is worth inside a match, not across easy and hard ones', () => { const { w } = within(rows, [r => r.x.gap!], r => r.win); expect(w[0]).toBeGreaterThan(17); expect(w[0]).toBeLessThan(23); });
   it('calls it "holds" only when both periods show it, and checks the plan on the later one', () => {
     const J = judge({ hit: rows, plant: [], early: [], first: [] })!, of = (id: string) => J.plays.find(p => p.id === id)!;
     expect(of('gap').verdict).toBe('holds'); expect(of('fake').verdict).not.toBe('holds');
     expect(J.follow[0].plays).toContain('gap'); expect(J.follow[0].points).toBeGreaterThan(12);
   });
+  it('looks back at a team: how often it kept a rule, and the rounds it lost without it, newest first', () => {
+    const all = { hit: rows, plant: [], early: [], first: [] }, gap = rules(all).find(r => r.id === 'gap')!;
+    expect(gap.verdict).toBe('holds'); expect(gap.early).toBeGreaterThan(16);
+    const last = new Map([[899, 0], [898, 1]]), mine = rows.filter(r => r.gi >= 898), R = review(all.hit.every(r => r.p) ? all : { ...all, hit: rows.map(r => ({ ...r, p: [1, 2] as [number, number] })) })('T', 'm', last).find(r => r.id === 'gap')!;
+    expect(R.n).toBe(20); expect(R.kept).toBe(mine.filter(r => r.x.gap === 1).length);
+    expect(R.lost.length).toBe(mine.filter(r => r.x.gap === 0 && !r.win).length); expect(R.lost.map(l => l[0])).toEqual(R.lost.map(l => l[0]).sort());
+  });
   it('stays silent on too few hits', () => expect(judge({ hit: rows.slice(0, 200), plant: [], early: [], first: [] })).toBeNull());
+});
+
+describe('what sets a team apart', () => {
+  // Team "loud" does it 80% of the time, four others 50%.
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const seen: Seen[] = Array.from({ length: 200 }, (_, gi) => ['loud', 'a', 'b', 'c', 'd'].flatMap(who => Array.from({ length: 6 }, () => ({ gi, who, base: 'm', v: rnd() < (who === 'loud' ? 0.8 : 0.5) ? 1 : 0 })))).flat();
+  const L = lean(seen, 200, 30, 0.97);
+  it('finds the team that differs, pulled toward the usual', () => { const o = L.of('loud')!.off; expect(o).toBeGreaterThan(0.1); expect(o).toBeLessThan(0.24); expect(Math.abs(L.of('a')!.off)).toBeLessThan(0.15); });
+  it('says it only if it came true later', () => {
+    expect(held(L.test, 0.1, true).holds).toBe(true);
+    expect(held(L.test.map(q => ({ ...q, was: q.usual })), 0.1, true).holds).toBe(false);
+    expect(held(L.test.slice(0, 5), 0.1, true).holds).toBe(false);   // too few rounds
+  });
 });
 
 const habit = (o: Partial<Habit>): Habit => ({ kind: 'start', who: 'Ana', what: 'sage', out: 'A Site', k: 8, n: 10, maps: 4, p: 0.5, usual: 0.45, x: 0, y: 0, seen: [], before: null, then: null, ...o });
 describe('the game plan', () => {
   const cs = ['A Site', 'A Main', 'B Site', 'B Main', 'Mid Link'].map((name, i) => ({ name, sup: name[0], x: i * 1000, y: 0 }));
-  const seen: Habit['seen'] = [[0, 3, 1, 1]], style = { hitTime: null, atkUtil: null, defUtil: null, operator: { value: 0.4, usual: 0.2, rounds: 40 } };
-  const team = (name: string, who: string, habits: Habit[]) => ({ team: { id: name, name }, map: 'm', games: [{}], hits: [], style, roster: [{ name: who, agent: 'cypher' }], habits }) as unknown as Deck;
+  const seen: Habit['seen'] = [[0, 3, 1, 1]], style = { hitTime: null, atkUtil: null, defUtil: null, operator: { value: 0.4, usual: 0.2, rounds: 40, stands: 'high' }, lurk: { value: 0.4, usual: 0.3, rounds: 60, stands: 'high' }, push: { value: 1.4, usual: 1.1, rounds: 60, stands: null } };
+  const team = (name: string, who: string, habits: Habit[]) => ({ team: { id: name, name }, map: 'm', games: [{}], hits: [], style, roster: [{ name: who, agent: 'cypher' }], habits, roles: [{ job: 'duelAtk', who, agent: 'cypher', p: 0.38, any: 0.2, n: 90, seen }], review: [] }) as unknown as Deck;
   const them = team('Foes', 'Zed', [habit({ kind: 'look', who: undefined, what: 'utility toward B', out: 'B', seen }), habit({ kind: 'route', who: undefined, what: 'B', out: 'B Main', seen }), habit({ who: 'Zed', what: 'cypher', out: 'Mid Link', seen }), habit({ who: 'Gone', what: 'cypher', out: 'A Main', seen })]);
   const play = (id: string, side: 'atk' | 'def', early: number, late: number, verdict: string) => ({ id, side, at: 'hit', name: id, step: 'each', early, late, seEarly: 1, seLate: 1, n: 9, verdict });
   const F = { routes: { m: {} }, advice: { follow: [], plays: [play('arrive', 'def', 2.4, 1.5, 'holds'), play('near', 'def', 3.6, 2.9, 'holds'), play('empty', 'atk', 3.9, 3.2, 'holds'), play('fake', 'atk', 0.2, -0.1, 'nothing')] } } as unknown as ForecastFile;
@@ -63,9 +84,17 @@ describe('the game plan', () => {
   const call = (o: object) => ({ title: 'Hold B', do: 'Save utility for B Main.', why: 'They come that way.', cites: [id('route:B'), id('play:arrive')], ...o });
   it('leaves out players who are gone', () => expect(K.evidence.some(e => e.text.includes('Gone'))).toBe(false));
   it('writes a plan without AI that passes its own checker', () => { const P = plainPlan(K); expect(P.calls.length).toBeGreaterThan(3); for (const c of P.calls) expect(problems(K, c)).toEqual([]); });
+  it('names what sets them apart, strongest first, and nothing that could not be confirmed', () => {
+    const l = different(K); expect(l.map(e => e.key)).toEqual(['opRate', 'job:duelAtk:Zed', 'trait:lurk']); expect(l.every(e => e.so)).toBe(true);
+    expect(K.evidence.some(e => e.key === 'trait:push')).toBe(false);
+    expect(plainPlan(K).calls.some(c => c.title === 'Expect Zed first')).toBe(true);
+  });
   it('gives the AI no numbers for habits', () => expect(K.evidence.filter(e => e.group === 'them').every(e => !/\d/.test(e.brief))).toBe(true));
   it('passes a call its evidence backs up', () => expect(problems(K, call({}))).toEqual([]));
   it('knows a team name with a number in it is not a claim', () => expect(problems({ ...K, them: 'G2 Esports' }, call({ why: 'G2 come that way.' }))).toEqual([]));
+  it('does not take "the" for the name of a team called "the luizas"', () => expect(problems({ ...K, them: 'the luizas' }, call({ title: 'Hold', why: 'It lands on the hit.', do: 'Save utility.', cites: [id('play:arrive')] }))).toEqual([]));
+  it('lets a call say that thrown-out advice is not worth it', () => { const c = { do: 'Faking first made no reliable difference.', why: 'It was tested.', cites: [id('play:fake')], title: 'Go straight' }; expect(problems(K, c)).toEqual([]); expect(problems(K, { ...c, do: 'Try faking first.' })[0]).toMatch(/faking/); });
+  it('finds the evidence a question is about', () => { expect(search(K, 'Where does Zed set up?')[0].key).toMatch(/Zed/); expect(search(K, 'who lurks?')[0].key).toBe('trait:lurk'); expect(search(K, 'What music do they like?')).toEqual([]); });
   it('refuses what the cited evidence does not say', () => {
     expect(problems(K, call({ cites: [] }))[0]).toMatch(/no evidence/);
     expect(problems(K, call({ cites: ['T99'] }))[0]).toMatch(/does not exist/);

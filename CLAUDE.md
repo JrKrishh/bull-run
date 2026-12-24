@@ -22,10 +22,11 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - `prep/model.ts` / `prep/predict.ts` / `prep/strategy.ts` — online models, run in date order, predict first and learn
   after the match; writes `profiles/` and `model.json`, and hands site reads + where-next/aim drills to aggregate.
 - `prep/forecast.ts` — what a habit is worth next match (`habits` in each deck; checked in `forecast.json`).
-- `prep/plays.ts` — every piece of advice the strategist may give, measured (within match and side, early vs later) and the follow-the-plan test.
-- `prep/style.ts` — team pace, early utility, Operator rate for the next match.
-- `src/gameplan.ts` — shared by app and server: evidence list, the plan without AI (`plainPlan`), the checker (`problems`).
-- `server/strategist.ts` — Vite plugin, `/api/strategist`: Claude CLI composes phase by phase (`writePhase`); a small Ollama model only explains the built-in calls one by one (`explain`), because it invents tactics when it composes. Checker, one repair, else the built-in call stands (`Call.plain`). Cached in `local-data/plans/`.
+- `prep/plays.ts` — every piece of advice the strategist may give, measured (within match and side, early vs later) and the follow-the-plan test. `rules` / `review`: the same plays as yes-or-no rules, and a team's own record on them (the "Your rounds" tab).
+- `prep/style.ts` — 12 team traits against the map's usual; `lean` learns in date order, `held` checks the claims the app prints. `stands` is set only when that direction came true later.
+- `prep/roles.ts` — who fights first, enters first, comes late, has the Operator, against others on the agent.
+- `src/gameplan.ts` — shared by app and server: evidence list, the plan without AI (`plainPlan`), the checker (`problems`), what sets the opponent apart (`different`), the evidence for a question (`search`).
+- `server/strategist.ts` — Vite plugin, `/api/strategist`: Claude CLI composes phase by phase (`writePhase`); a small Ollama model only explains the built-in calls one by one (`explain`), because it invents tactics when it composes. Checker, one repair, else the built-in call stands (`Call.plain`). Cached in `local-data/plans/`; saved calls cite evidence by name (`nameOf`), so a rebuild or new evidence does not lose them. Renaming an evidence `key` does.
 - `server/gpu.ts` + `prep/plans.ts` — `npm run plans -- --gpu`: one Hugging Face job (vLLM, Qwen3.6 27B, A100) writes all Cloud9 plans, cancelled in `finally` (`tests/gpu.test.ts`, faked network). A force-killed process cannot cancel: the job then runs until its one-hour limit, so stop it by hand. It costs money (about $1.13 for all 169 plans on 24 Dec): ask Yang before a run. Saved plans are checked again on every read, and a summary that is not one (`goodIdea`) gives way to the built-in summary: read the model's output, not only the pass counts.
 - `src/plan.ts` home screen, `src/watch.ts` replays the rounds behind a call.
 - `prep/build.ts` — parallel cached extraction (`local-data/games/.done-v3/`, bump on format change) then aggregate (~6 min).
@@ -42,6 +43,8 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - Never let a prediction see its own match (test: `no peeking`). Tune only on the 40-70% stretch, never on the last 30%.
 - Never print a past rate as if it will hold: 82% habits came true 69% of the time in the next match. Show `Habit.p`.
 - A player's own history adds ~0 to 10-second movement, aim and gun-fight predictions. Do not claim otherwise in text.
+- A trade is likelier with a teammate close, but winning more rounds with it is not proven: never list it under "works".
+- A team that was slow to hit is not slow later: only "sooner" may be said.
 - Players are "they" in every text: this data is largely Game Changers.
 - Buy phases are longer than 30 s in rounds 1 and 13, overtime and after timeouts: times before the barriers drop are
   re-based when the freeze end is known (`setFreezeEnd`). Missing this put buy-phase utility 40-60 s into the round.

@@ -1,7 +1,7 @@
 // Shared helpers for reading one extracted round: callouts, positions, pauses, utility direction.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Round } from './extract.ts';
+import type { Game, Round } from './extract.ts';
 
 export const CELL = 50; // cm per raster cell
 export const PLACEABLE = new Set(['trapwire', 'spycam', 'alarmbot', 'turret', 'trademark', 'sonic-sensor', 'shear', 'razorvine', 'barrier-mesh']);
@@ -151,4 +151,12 @@ export function landing(R: Raster | undefined, c: { x: number; y: number; dx: nu
   let d = 0;
   for (let step = 25; d + step <= reach; d += step) if (!walk(c.x + ux * (d + step), c.y + uy * (d + step))) break;
   return [Math.round(c.x + ux * d), Math.round(c.y + uy * d)];
+}
+
+/** Rounds with five on each side and a winner. */
+export function* rounds(g: Game): Generator<{ r: Round; A: number[]; D: number[]; def: string }> {
+  for (const r of g.rounds) {
+    const A = g.players.flatMap((p, i) => (p.team === r.atk ? [i] : [])), D = g.players.flatMap((p, i) => (p.team !== r.atk ? [i] : []));
+    if (r.win && A.length === 5 && D.length === 5) yield { r, A, D, def: g.players[D[0]].team };
+  }
 }

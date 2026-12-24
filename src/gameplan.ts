@@ -1,7 +1,7 @@
 // The game plan: what the opponent will probably do (their habits, forecast for the next match) joined to what works
 // against it (plays measured on every round). It builds the evidence list, writes a plain plan from it without any AI, and
 // checks every call an AI writes against the same evidence. Used by the app and by the strategist server.
-import { titleCase, type Deck, type ForecastFile, type Habit, type MapData } from './data.ts';
+import { titleCase, type Deck, type ForecastFile, type Habit, type Job, type MapData, type Trait } from './data.ts';
 import { abilityName } from './habits.ts';
 
 export type Phase = 'defend' | 'attack' | 'plant' | 'mirror';
@@ -15,6 +15,7 @@ export interface Evidence {
   p?: number;                                        // how often to expect it next match
   spot?: { x: number; y: number; name: string };
   seen?: Habit['seen']; side?: 'atk' | 'def';        // the rounds behind it, and the side it is about
+  odd?: number; so?: string; vs?: string;            // how far it is from what other teams do (1: just worth a word), what to expect because of it, and the two numbers
 }
 export interface Call { phase: Phase; title: string; do: string; why: string; cites: string[]; plain?: boolean }   // plain: a built-in call standing in an AI plan
 export interface Plan { writer: string; idea: string; calls: Call[]; check?: { written: number; first: number; fixed: number; dropped: string[] } }
@@ -23,6 +24,31 @@ export interface Pack { us: string; them: string; map: string; games: number; ev
 const pc = (v: number) => `${Math.round(100 * v)}%`, sg = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`;
 const buyName = (b: string) => (b === 'pistol' ? 'pistol rounds' : `${b} buys`);
 const lookSite = (h: Habit) => (h.kind === 'look' && h.what.startsWith('utility toward ') ? h.what.slice(15) : null);
+
+/** How a team differs from others on the map: when it is above the usual, when it is below, and what to expect then. Only directions that came true later are ever said (see Style.stands). */
+type Way = [brief: string, chip: string, so: string];
+const DIFFERENT: Partial<Record<Trait, { phase: Phase; side: 'atk' | 'def'; step: number; text: (v: string, u: string) => string; count?: boolean; high?: Way; low?: Way }>> = {
+  lurk: { phase: 'defend', side: 'atk', step: 0.04, text: (v, u) => `In ${v} of their hits somebody is still more than 45 m from the site (usual on this map: ${u}).`,
+    high: ['When they hit, somebody lurks far behind more often than with other teams.', 'A lurker', 'Keep somebody watching behind you after they hit.'], low: ['When they hit, they come with everybody more often than other teams.', 'All five come', 'When the hit comes, expect all of them.'] },
+  earlyAtk: { phase: 'defend', side: 'atk', step: 0.04, text: (v, u) => `Attacking, the first kill falls in the first 20 seconds in ${v} of rounds (usual on this map: ${u}).`,
+    high: ['Attacking, they fight in the opening seconds more often than other teams.', 'Early fights on attack', 'Be ready for a fight as soon as the barriers drop.'], low: ['Attacking, they start quietly more often than other teams.', 'Quiet start on attack', 'Expect a quieter start than usual, and keep your utility for the hit.'] },
+  tradeAtk: { phase: 'defend', side: 'atk', step: 0.04, text: (v, u) => `Attacking, a teammate is within 10 m of their first death in ${v} of rounds (usual on this map: ${u}).`,
+    high: ['Attacking, their first player has a teammate close by more often than with other teams.', 'Second player close', 'After the first kill, expect the next player at once.'], low: ['Attacking, their first player is alone more often than with other teams.', 'First player alone', 'Their first player is out of reach of help more often than usual.'] },
+  earlyDef: { phase: 'attack', side: 'def', step: 0.04, text: (v, u) => `Defending, the first kill falls in the first 20 seconds in ${v} of rounds (usual on this map: ${u}).`,
+    high: ['Defending, they fight in the opening seconds more often than other teams.', 'Early fights on defence', 'Expect a fight before you have reached anything.'] },
+  push: { phase: 'attack', side: 'def', step: 0.08, count: true, text: (v, u) => `Defending, ${v} of them are within 25 m of the attack after 12 seconds (usual on this map: ${u}).`,
+    high: ['Defending, they come forward early more often than other teams.', 'They come forward', 'Expect them further forward than usual in the first seconds.'], low: ['Defending, they stay back early more often than other teams.', 'They stay back', 'Expect little contact early: they wait near the sites.'] },
+  arrive: { phase: 'attack', side: 'def', step: 0.1, count: true, text: (v, u) => `They use ${v} abilities toward the site as a hit arrives (usual on this map: ${u}).`,
+    high: ['They keep more utility than other teams for the moment you arrive.', 'Utility as you arrive', 'Expect utility at the moment you enter, not before.'], low: ['They have less utility than other teams for the moment you arrive.', 'Little utility as you arrive', 'Expect less utility than usual at the moment you enter.'] },
+};
+/** A player who does a job more than an even share. */
+const JOBS: Record<Job, { phase: Phase; side: 'atk' | 'def'; brief: string; text: string; so: (who: string) => string; chip: string }> = {
+  duelAtk: { phase: 'defend', side: 'atk', brief: 'is in the first fight on attack', text: 'is in the first fight in {p} of their attack rounds', so: w => `Expect ${w} first, and meet that fight with two players.`, chip: 'fights first' },
+  entry: { phase: 'defend', side: 'atk', brief: 'is the first one on the site', text: 'is the closest to the site in {p} of their hits', so: w => `The first one on the site is most likely ${w}.`, chip: 'enters first' },
+  far: { phase: 'defend', side: 'atk', brief: 'lurks: they stay far from the site as the others hit,', text: 'lurks: they are more than 45 m from the site in {p} of their hits', so: w => `If ${w} is not in the hit, watch behind you.`, chip: 'lurks' },
+  duelDef: { phase: 'attack', side: 'def', brief: 'is in the first fight on defence', text: 'is in the first fight in {p} of their defence rounds', so: w => `Expect ${w} first when you attack: do not meet them alone.`, chip: 'fights first' },
+  op: { phase: 'attack', side: 'def', brief: 'has the Operator on defence', text: 'has an Operator in {p} of their defence rounds', so: w => `Find ${w} before you cross anything long.`, chip: 'Operator' },
+};
 
 /** Player habits worth a line: people on today's roster, seen in the last five games here, steady enough to plan on. One set-up spot each. */
 function steady(deck: Deck, min: number) {
@@ -39,7 +65,11 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
   };
   const same = (t: string) => [t, t] as const;
   const said = (h: Habit, any = 'any team here') => `${h.k} of ${h.n} so far, expect ${pc(h.p)} next match (${any}: ${pc(h.usual)})${h.p - h.usual >= 0.08 ? ', clearly more than others' : ''}`;
-  const of = (h: Habit, side: 'atk' | 'def'): Partial<Evidence> => ({ p: h.p, spot: { x: h.x, y: h.y, name: h.out }, seen: h.seen, side });
+  const SO: Partial<Record<Habit['kind'], (h: Habit) => string>> = {
+    look: h => (h.out === lookSite(h) ? `Their utility there means ${h.out}.` : `Their utility there is a bluff more often than usual: expect ${h.out}.`), buy: h => `Set those rounds up for ${h.out} first.`, route: h => `Keep utility back for ${h.out}.`,
+    hold: h => `Clear ${h.out} first on the retake.`, op: h => `Look for ${h.who} at ${h.out} first.`, start: h => `Look for ${h.who} at ${h.out} first.`, trap: h => `Clear ${h.out} on the way.`,
+  };
+  const of = (h: Habit, side: 'atk' | 'def'): Partial<Evidence> => ({ p: h.p, spot: { x: h.x, y: h.y, name: h.out }, seen: h.seen, side, ...(h.p - h.usual >= 0.08 ? { odd: (h.p - h.usual) / 0.08, so: SO[h.kind]!(h), vs: `${pc(h.p)}, others ${pc(h.usual)}` } : {}) });
   const habit = (group: 'them' | 'you', h: Habit) => {
     const T = group === 'them' ? 'they' : 'you', their = group === 'them' ? 'their' : 'your', key = `${h.kind}:${h.who ? `${h.who}:` : ''}${h.what}`, phase: Phase = group === 'you' ? 'mirror' : h.kind === 'hold' ? 'plant' : h.who ? 'attack' : 'defend', chip = (s: string) => `${s} ${pc(h.p)}`;
     const often = `${h.p >= 0.7 ? 'usually' : h.p >= 0.5 ? 'more often than not' : h.p >= 0.35 ? 'often' : 'sometimes'}${h.p - h.usual >= 0.08 ? ', more than other teams' : ''}`, line = (what: string, end = said(h)) => [`${what}: ${often}.`, `${what}: ${end}.`] as const;
@@ -56,12 +86,21 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
   add('them', 'attack', 'roster', ...same(`Their players: ${them.roster.map(p => `${p.name} (${titleCase(p.agent)})`).join(', ')}.`), 'Their agents');
   const team = (kind: Habit['kind'], keep: (h: Habit) => boolean) => them.habits.filter(h => h.kind === kind && h.n >= 5 && keep(h)).sort((a, b) => b.p - a.p).forEach(h => habit('them', h));
   team('look', h => lookSite(h) != null && h.out === lookSite(h) && h.p >= 0.5); team('buy', h => h.what === 'full' || h.what === 'pistol' || h.p >= 0.5); team('route', h => h.n >= 8); team('hold', h => h.n >= 12);
+  const odd = (t: Trait, step: number, so: string, num: (v: number) => string = pc): Partial<Evidence> => { const s = them.style[t]; return s?.stands ? { odd: Math.abs(s.value - s.usual) / step, so, vs: `${num(s.value)}, others ${num(s.usual)}` } : {}; }, one = (v: number) => v.toFixed(1);
   const S = them.style, diff = (v: { value: number; usual: number }, by: number) => Math.abs(v.value - v.usual) >= by;
-  if (S.hitTime) add('them', 'defend', 'pace', `They reach a site ${Math.abs(S.hitTime.value - S.hitTime.usual) < 2 ? 'at the usual time' : S.hitTime.value > S.hitTime.usual ? 'later than most teams: they are patient' : 'sooner than most teams'}.`, `They reach a site about ${Math.round(S.hitTime.value)} seconds into full-buy rounds (usual on this map: ${Math.round(S.hitTime.usual)}).`, `Hit at ~${Math.round(S.hitTime.value)} s`, { side: 'atk' });
-  if (S.atkUtil && diff(S.atkUtil, 0.4)) add('them', 'defend', 'atkUtil', `Attacking, they use ${S.atkUtil.value > S.atkUtil.usual ? 'more' : 'less'} early utility than most teams.`, `Attacking, they use ${S.atkUtil.value.toFixed(1)} abilities in the first 15 seconds (usual: ${S.atkUtil.usual.toFixed(1)}).`, `${S.atkUtil.value > S.atkUtil.usual ? 'Heavy' : 'Light'} early utility`, { side: 'atk' });
+  if (S.hitTime) add('them', 'defend', 'pace', `They reach a site ${S.hitTime.stands === 'low' ? 'sooner than most teams' : 'at about the usual time'}.`, `They reach a site about ${Math.round(S.hitTime.value)} seconds into full-buy rounds (usual on this map: ${Math.round(S.hitTime.usual)}).`, `Hit at ~${Math.round(S.hitTime.value)} s`, { side: 'atk', ...odd('hitTime', 2, 'Be in place early: they come sooner than you are used to.', v => `${Math.round(v)} s`) });
+  if (S.atkUtil && diff(S.atkUtil, 0.4)) add('them', 'defend', 'atkUtil', `Attacking, they use ${S.atkUtil.value > S.atkUtil.usual ? 'more' : 'less'} early utility than most teams.`, `Attacking, they use ${S.atkUtil.value.toFixed(1)} abilities in the first 15 seconds (usual: ${S.atkUtil.usual.toFixed(1)}).`, `${S.atkUtil.value > S.atkUtil.usual ? 'Heavy' : 'Light'} early utility`, { side: 'atk', ...odd('atkUtil', 0.4, S.atkUtil.value > S.atkUtil.usual ? 'They spend a lot before they hit.' : 'They keep utility for later in the round.', one) });
   const holders = them.habits.filter(h => h.kind === 'op' && them.roster.some(p => p.name === h.who)).sort((a, b) => b.n - a.n).slice(0, 2).map(h => `${h.who} in ${h.n} rounds`);
-  if (S.operator) add('them', 'attack', 'opRate', `They have an Operator on defence ${S.operator.value - S.operator.usual >= 0.05 ? 'more often than' : S.operator.usual - S.operator.value >= 0.05 ? 'less often than' : 'about as often as'} most teams.${holders.length ? ` Here it was held by ${holders[0].split(' in ')[0]}.` : ''}`, `They have an Operator in ${pc(S.operator.value)} of full-buy defence rounds (usual on this map: ${pc(S.operator.usual)}).${holders.length ? ` Here it was held by ${holders.join(', ')}.` : ''}`, `Operator ${pc(S.operator.value)}`, { side: 'def', p: S.operator.value });
-  if (S.defUtil && diff(S.defUtil, 0.4)) add('them', 'attack', 'defUtil', `Defending, they use ${S.defUtil.value > S.defUtil.usual ? 'more' : 'less'} early utility than most teams.`, `Defending, they use ${S.defUtil.value.toFixed(1)} abilities in the first 15 seconds (usual: ${S.defUtil.usual.toFixed(1)}).`, `${S.defUtil.value > S.defUtil.usual ? 'Heavy' : 'Light'} early defence utility`, { side: 'def' });
+  if (S.operator) add('them', 'attack', 'opRate', `They have an Operator on defence ${S.operator.value - S.operator.usual >= 0.05 ? 'more often than' : S.operator.usual - S.operator.value >= 0.05 ? 'less often than' : 'about as often as'} most teams.${holders.length ? ` Here it was held by ${holders[0].split(' in ')[0]}.` : ''}`, `They have an Operator in ${pc(S.operator.value)} of full-buy defence rounds (usual on this map: ${pc(S.operator.usual)}).${holders.length ? ` Here it was held by ${holders.join(', ')}.` : ''}`, `Operator ${pc(S.operator.value)}`, { side: 'def', p: S.operator.value, ...odd('operator', 0.05, S.operator.value > S.operator.usual ? 'Plan your first steps as if the Operator is there.' : 'Expect to meet an Operator less often than usual.') });
+  if (S.defUtil && diff(S.defUtil, 0.4)) add('them', 'attack', 'defUtil', `Defending, they use ${S.defUtil.value > S.defUtil.usual ? 'more' : 'less'} early utility than most teams.`, `Defending, they use ${S.defUtil.value.toFixed(1)} abilities in the first 15 seconds (usual: ${S.defUtil.usual.toFixed(1)}).`, `${S.defUtil.value > S.defUtil.usual ? 'Heavy' : 'Light'} early defence utility`, { side: 'def', ...odd('defUtil', 0.4, S.defUtil.value > S.defUtil.usual ? 'They spend a lot in the first seconds.' : 'They keep utility for later in the round.', one) });
+  for (const [t, q] of Object.entries(DIFFERENT) as [Trait, NonNullable<(typeof DIFFERENT)[Trait]>][]) {
+    const s = S[t], way = s?.stands ? q[s.stands] : null, num = q.count ? one : pc; if (!s || !way) continue;
+    add('them', q.phase, `trait:${t}`, way[0], q.text(num(s.value), num(s.usual)), `${way[1]} ${num(s.value)}`, { side: q.side, ...odd(t, q.step, way[2], num) });
+  }
+  for (const [job, j] of Object.entries(JOBS) as [Job, (typeof JOBS)[Job]][]) {
+    const r = them.roles.filter(q => q.job === job).sort((a, b) => b.p - a.p)[0]; if (!r) continue;
+    add('them', j.phase, `job:${job}:${r.who}`, `${r.who} (${titleCase(r.agent)}) ${j.brief} more often than an even share.`, `${r.who} (${titleCase(r.agent)}) ${j.text.replace('{p}', pc(r.p))} (any player: ${pc(r.any)}).`, `${r.who} ${j.chip} ${pc(r.p)}`, { side: j.side, p: r.p, seen: r.seen, odd: (r.p - r.any) / 0.06, so: j.so(r.who), vs: `${pc(r.p)}, any player ${pc(r.any)}` });
+  }
   for (const h of steady(them, 0.4)) habit('them', h);
 
   // The map itself: the usual ways into each site.
@@ -71,9 +110,9 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
   }
   // What works, what leans, and what was thrown out.
   for (const p of F.advice?.plays ?? []) {
-    const group: Group = p.verdict === 'holds' ? (p.early > 0 ? 'works' : 'out') : p.early > 0 && p.late > 0 && p.verdict === 'unproven' ? 'leans' : 'out';
-    add(group, p.at === 'plant' ? 'plant' : p.side === 'atk' ? 'attack' : 'defend', `play:${p.id}`, `${p.at !== 'plant' ? '' : p.side === 'def' ? 'When you retake: ' : 'When you planted: '}${p.name}: ${group === 'works' ? (p.outcome ? 'works, a first death is traded far more often' : 'works') : group === 'leans' ? 'looks useful, not proven' : 'tested, made no difference'}.`,
-      `${p.name}: ${sg(p.early)} points of ${p.outcome ? 'trade' : 'win'} chance in earlier matches, ${sg(p.late)} in later ones (${p.step}).${group === 'leans' ? ' Not proven.' : group === 'out' ? ' No reliable effect.' : ''}`,
+    const group: Group = p.verdict === 'holds' ? (p.early > 0 ? 'works' : 'out') : p.early > 0 && p.late > 0 && (p.verdict === 'unproven' || p.outcome) ? 'leans' : 'out';
+    add(group, p.at === 'plant' ? 'plant' : p.side === 'atk' ? 'attack' : 'defend', `play:${p.id}`, `${p.at !== 'plant' ? '' : p.side === 'def' ? 'When you retake: ' : 'When you planted: '}${p.name}: ${group === 'works' ? 'works' : group === 'leans' ? (p.outcome ? 'a first death is traded far more often, but winning more rounds with it is not proven' : 'looks useful, not proven') : 'tested, made no difference'}.`,
+      `${p.name}: ${sg(p.early)} points of ${p.outcome ? 'trade' : 'win'} chance in earlier matches, ${sg(p.late)} in later ones (${p.step}).${p.won ? ` Rounds won: ${sg(p.won.early)} and ${sg(p.won.late)}, not proven.` : group === 'leans' ? ' Not proven.' : group === 'out' ? ' No reliable effect.' : ''}`,
       group === 'out' ? p.name : `${p.name} ${sg(p.early)} / ${sg(p.late)}`, { side: p.side });
   }
 
@@ -88,6 +127,25 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
   }
   const names = [...new Set([...them.roster, ...(us?.roster ?? [])].map(p => p.name).concat(them.habits.flatMap(h => h.who ?? []), (us?.habits ?? []).flatMap(h => h.who ?? [])))];
   return { us: usName, them: them.team.name.replace(/ \(\d+\)$/, ''), map: them.map, games: them.games.length, evidence, names, places: [...new Set(map.callouts.map(c => c.name))] };
+}
+
+/** What sets this opponent apart, strongest first: one line per player and per kind of habit, so the list does not say one thing twice. */
+export function different(K: Pack, most = 4): Evidence[] {
+  const seen = new Set<string>();
+  return K.evidence.filter(e => e.group === 'them' && e.odd != null && e.odd >= 1).sort((a, b) => b.odd! - a.odd!).filter(e => {
+    const who = K.names.find(n => e.key.split(':').includes(n)), k = who ?? e.key.split(':').slice(0, e.key.startsWith('trait') ? 2 : 1).join(); return !seen.has(k) && !!seen.add(k);
+  }).slice(0, most);
+}
+
+/** The evidence a question is about, by its words: instant, and all there is without a writer. Rare words count most. */
+const SAME: [RegExp, string][] = [[/\b(?:op|awp|sniper)\b/g, 'operator'], [/\b(?:lurk\w*|flank\w*)/g, 'lurk'], [/\b(?:post-?plant)/g, 'after plant'], [/\b(?:sentinel|setup|set-up)\w*/g, 'sets'], [/\b(?:eco|force)\w*/g, 'buys'], [/\b(?:trade|trading)\b/g, 'traded'], [/\b(?:entry|entries|duel\w*)/g, 'first fight'], [/\b(?:rotat\w+|stack\w*)/g, 'move people early'], [/\b(?:fak(?:e|es|ing)|bluff\w*)\b/g, 'show another site first'], [/\bweak\w*/g, 'lost most often']];
+const SKIP = new Set('the and for are how what who when where why with they their them our you your should can could would will does did not this that from have has get gets into about against than then there most more often usually best way play team map round rounds match if we do is it in on at of to'.split(' '));
+export function search(K: Pack, question: string, most = 4): Evidence[] {
+  const words = (s: string) => SAME.reduce((t, [a, b]) => t.replace(a, b), s.toLowerCase()).match(/[a-z0-9/]+/g)?.map(w => (w.length > 4 ? w.replace(/(?:ing|es|s)$/, '') : w)) ?? [];
+  const site = [...question.matchAll(/(?<![\w'])([A-C])(?![\w'])/g)].filter(q => q[1] !== 'A' || q.index > 0).map(q => q[1]), want = [...new Set(words(question))].filter(w => w.length > 2 && !SKIP.has(w));
+  const docs = K.evidence.map(e => ({ e, has: new Set(words(`${e.text} ${e.brief} ${e.chip} ${e.so ?? ''}`)) })), rare = (w: string) => Math.log(1 + docs.length / (1 + docs.filter(d => d.has.has(w)).length));
+  return docs.map(({ e, has: own }) => { const hit = want.filter(w => own.has(w)).reduce((s, w) => s + rare(w), 0), at = site.some(s => new RegExp(`(?<!\\w)${s}(?!\\w)`).test(e.text)); return { e, s: (e.key === 'roster' ? 0.4 : 1) * hit + (at && (hit || !want.length) ? 1 : 0) + (hit && e.group === 'them' ? 0.3 : 0) }; })
+    .filter(q => q.s > 0.9).sort((a, b) => b.s - a.s).filter((q, _, l) => q.s >= l[0].s / 2).slice(0, most).map(q => q.e);
 }
 
 // ---------- The plan without AI ----------
@@ -105,9 +163,16 @@ export function plainPlan(K: Pack): Plan {
     `Utility used as the hit arrives and one more body nearby both held up in earlier and later matches. Utility spent there early did not.`, main, by('pace'), works('arrive'), works('near'), play('soon')?.group === 'out' ? play('soon') : undefined);
   if (pistol && pistol.p! >= 0.45) put('defend', `Pistol: lean ${site(pistol)}`, `Set the pistol round up for ${site(pistol)} first.`, 'Their pistol rounds go there more than anywhere else.', pistol, routeTo(site(pistol)));
 
+  // Who comes first and who comes late: the part of the plan that is about these five players and nobody else.
+  const job = (j: Job) => all(`job:${j}:`)[0], named = (e: Evidence) => e.key.split(':')[2], first = job('duelAtk') ?? job('entry'), far = job('far'), late = far && (!first || named(far) !== named(first)) ? far : undefined;
+  if (first || late) put('defend', first ? `Expect ${named(first)} first` : `Watch for ${named(late!)} behind you`, [first && `Meet ${named(first)} with two players, not one.`, late && `If ${named(late)} is not in the hit, keep somebody watching behind you.`].filter(Boolean).join(' '),
+    `${[first && `${named(first)} ${first.key.startsWith('job:entry') ? 'is the first one on the site' : 'is in their first fight'} more often than an even share`, late && `${named(late)} lurks more often than others`].filter(Boolean).join(', and ')}.`, first, late, first && works('near'));
+
   const ops = all('op:'), rate = by('opRate');
   if (ops.length || (rate && rate.p! >= 0.25)) put('attack', ops[0] ? `Know ${ops[0].key.split(':')[1]}'s Operator spot` : 'Expect an Operator', `${ops[0] ? `Expect the first Operator fight at ${ops[0].spot!.name}. ` : ''}Nobody crosses it alone: fight it with a teammate close, or leave it.`,
-    'A close teammate makes a first death far more likely to be traded. Utility on the Operator alone, or simply hitting the other site, did not win more rounds.', ops[0], rate, works('tradeAtk'), play('opUtil')?.group === 'out' ? play('opUtil') : undefined, play('offOp')?.group === 'out' ? play('offOp') : undefined);
+    'With a teammate close, a first death is traded far more often. Utility on the Operator alone, or simply hitting the other site, did not win more rounds.', ops[0], rate, play('tradeAtk'), play('opUtil')?.group === 'out' ? play('opUtil') : undefined, play('offOp')?.group === 'out' ? play('offOp') : undefined);
+  const hunter = job('duelDef');
+  if (hunter && named(hunter) !== ops[0]?.key.split(':')[1]) put('attack', `${named(hunter)} looks for the first fight`, `Expect ${named(hunter)} first when you attack, and do not go in alone.`, `${named(hunter)} is in the first fight of their defence rounds more often than an even share.`, hunter, by('trait:push'), by('trait:earlyDef'), play('tradeAtk'));
   const starts = all('start:').slice(0, 3);
   if (works('empty')) put('attack', 'Count defenders, then pick the site', `Do not call the site before the round.${starts.length ? ` Check first for ${starts.map(s => `${s.key.split(':')[1]} at ${s.spot!.name}`).join(', ')}.` : ''} Hit where fewer of them are close.`,
     `Every defender fewer near the site helped.${play('weak')?.group === 'out' ? ' Picking the site a team lost most often before did not hold up.' : ''}`, works('empty'), ...starts, play('weak')?.group === 'out' ? play('weak') : undefined);
@@ -148,6 +213,8 @@ const TESTED: [RegExp, string, string][] = [[/\bfak(?:e|es|ing)\b/i, 'fake', 'fa
 const LEANS: [string, RegExp][] = [['out', /\b(?:from (?:a )?distance|15 ?m|fifteen|(?:long|distan)\w*[ -](?:range|distance|plays?))/i], ['apart', /\bdifferent spots/i]];
 const WORDS: Record<string, string> = { five: '5', eight: '8', ten: '10', twelve: '12', fifteen: '15', twenty: '20', 'twenty-five': '25', thirty: '30', forty: '40', fifty: '50', sixty: '60' };
 const NO = /(?:\bdon['’]t|\bdo not|\bnot\b|\bnever\b|\bno\b|\bskip\b|\bwithout\b|\binstead of\b|\brather than\b|\bavoid\b|\bstop\b)[^.!?;]{0,40}$/i;
+/** How people call the opponent: the first word, unless that is an ordinary one ("the luizas", "Team Liquid"). */
+const short = (K: Pack) => (/^(?:the|team)$/i.test(K.them.split(' ')[0]) ? K.them : K.them.split(' ')[0]);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const has = (text: string, name: string) => new RegExp(`(?<![\\w/])${esc(name)}(?![\\w/])`).test(text);
 
@@ -178,21 +245,21 @@ export function problems(K: Pack, c: Pick<Call, 'title' | 'do' | 'why' | 'cites'
   for (const q of text.matchAll(/\d+(?:[.:]\d+)?/g)) { const v = q[0].includes(':') ? String(+q[0].split(':')[0] * 60 + +q[0].split(':')[1]) : String(+q[0]); if (!nums.has(v)) bad.push(`uses ${q[0]}, which is not in the cited evidence`); }
   for (const [re, id, say] of TESTED) {
     const e = K.evidence.find(x => x.key === `play:${id}`); if (e?.group !== 'out') continue;
-    for (const part of [c.title, c.do]) { const q = part.match(re); if (q && !NO.test(part.slice(0, q.index))) bad.push(`recommends ${say}, which made no reliable difference`); }
+    for (const part of [c.title, c.do]) { const q = part.match(re); if (q && !NO.test(part.slice(0, q.index)) && !/\bno (?:reliable |real )?(?:difference|effect)\b|\bnot worth\b/i.test(part.slice(q.index))) bad.push(`recommends ${say}, which made no reliable difference`); }
   }
   for (const [id, re] of LEANS) if (K.evidence.find(x => x.key === `play:${id}`)?.group === 'leans') for (const part of [c.title, c.do]) { const q = part.match(re); if (q && (NO.test(part.slice(0, q.index)) || /\b(?:ignore|forget|over)\b[^.!?;]{0,40}$/i.test(part.slice(0, q.index)))) bad.push('tells the team not to do something that leaned useful'); }
   // One of their players and a place in the same sentence: a single line of evidence has to say so.
   const own = K.evidence.find(e => e.group === 'you' && e.key === 'roster')?.text ?? '';
   for (const part of `${c.title}. ${c.do} ${c.why}`.split(/[.!?;,](?:\s|$)/)) for (const n of K.names) if (has(part, n) && !has(own, n)) for (const p of K.places) if (has(part, p) && !cited.some(e => e && has(e.text, n) && has(e.text, p))) bad.push(`puts ${n} and ${p} together, which no cited evidence does`);
   // A reason that talks about the opponent has to rest on something they do.
-  if ((/\b(?:they|their)\b/i.test(c.why) || has(c.why, K.them) || has(c.why, K.them.split(' ')[0])) && !cited.some(e => e && (e.group === 'them' || e.group === 'you') && e.key !== 'roster')) bad.push('explains itself with a claim about the opponent but cites no habit of theirs');
+  if ((/\b(?:they|their)\b/i.test(c.why) || has(c.why, K.them) || has(c.why, short(K))) && !cited.some(e => e && (e.group === 'them' || e.group === 'you') && e.key !== 'roster')) bad.push('explains itself with a claim about the opponent but cites no habit of theirs');
   // Your own setup told as theirs: the sentence is about them, and only a habit of yours knows the place.
-  if (c.phase !== 'mirror') for (const part of all.split(/[.!?;](?:\s|$)/)) if ((/\bthey\b/i.test(part) || has(part, K.them.split(' ')[0])) && !/\byou(?:rs?)?\b/i.test(part) && !K.names.some(n => has(part, n) && has(own, n)))
+  if (c.phase !== 'mirror') for (const part of all.split(/[.!?;](?:\s|$)/)) if ((/\bthey\b/i.test(part) || has(part, short(K))) && !/\byou(?:rs?)?\b/i.test(part) && !K.names.some(n => has(part, n) && has(own, n)))
     for (const p of K.places) if (has(part, p) && cited.some(e => e?.group === 'you' && has(e.text, p)) && !cited.some(e => e && e.group !== 'you' && has(`${e.text} ${e.brief}`, p))) bad.push(`says of them what the evidence says of you (${p})`);
   const pace = K.evidence.find(e => e.key === 'pace'), slow = pace && !pace.brief.includes('sooner');
-  for (const part of all.split(/[.!?;](?:\s|$)/)) if (slow && (/\bthey\b/i.test(part) || has(part, K.them.split(' ')[0])) && /\b(?:hits?|push(?:es)?|attacks?|commits?|rush(?:es)?|arrives?)\b[^,]{0,30}\b(?:early|fast|quick(?:ly)?)\b/i.test(part)) bad.push(`says they hit early, but the evidence says: ${pace.brief.replace(/\.$/, '')}`);
+  for (const part of all.split(/[.!?;](?:\s|$)/)) if (slow && (/\bthey\b/i.test(part) || has(part, short(K))) && /\b(?:hits?|push(?:es)?|attacks?|commits?|rush(?:es)?|arrives?)\b[^,]{0,30}\b(?:early|fast|quick(?:ly)?)\b/i.test(part)) bad.push(`says they hit early, but the evidence says: ${pace.brief.replace(/\.$/, '')}`);
   if (c.phase === 'mirror' && !cited.some(e => e?.group === 'you' && e.key !== 'roster')) bad.push('is about your own habits but cites none');
-  if (c.phase === 'mirror' && has(c.why, K.them.split(' ')[0]) && !/\b(?:can|could|may|might|will|would|if|lets?|helps?)\b/i.test(c.why)) bad.push(`claims ${K.them} already do something about your habits; say what they could do`);
+  if (c.phase === 'mirror' && has(c.why, short(K)) && !/\b(?:can|could|may|might|will|would|if|lets?|helps?)\b/i.test(c.why)) bad.push(`claims ${K.them} already do something about your habits; say what they could do`);
   const sides = new Set(cited.flatMap(e => (e?.key.startsWith('play:') && e.side) || [])); if (sides.size > 1) bad.push('mixes advice for attacking with advice for defending');
   for (const q of all.matchAll(/(\d+) ?m(?:et(?:er|re)s?)? (?:apart|away|from)\b/g)) if (new RegExp(`within ${q[1]} m\\b`).test(proof)) bad.push(`says ${q[1]} m apart where the evidence says within ${q[1]} m`);
   const weak = all.match(/\bweak\w*/i); if (weak && !NO.test(all.slice(0, weak.index))) bad.push('calls something weak, which past results could not predict');

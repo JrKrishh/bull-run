@@ -136,20 +136,28 @@ table.mini tr.holds td:last-child { color: var(--good); }
 /* Game plan */
 .planpage { display: grid; grid-template-columns: 1fr 560px; width: 100%; min-height: 0; }
 .planpage .stage canvas { top: 84px; height: calc(100% - 136px); }
-.planpage .side { padding: 0; gap: 0; overflow: hidden; }
+.planpage .side { padding: 0; gap: 0; overflow: auto; }
 .pick { position: absolute; left: 16px; top: 14px; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 14px; z-index: 1; }
 .pick select { font-size: 15px; font-weight: 600; max-width: 230px; background: rgba(18, 26, 35, 0.92); }
 .idea { padding: 16px 20px 14px; border-bottom: 1px solid var(--line); }
 .idea h2 { margin: 4px 0 6px; font-size: 24px; }
 .idea p { margin: 0; font-size: 16px; line-height: 1.5; }
+.odd { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.odd > b { font-size: 13.5px; }
+.odd ul { list-style: none; margin: 4px 0 0; padding: 0; }
+.odd li { font-size: 14px; line-height: 1.45; padding: 3px 0 3px 10px; border-left: 3px solid var(--them); margin-top: 4px; cursor: default; }
+.odd li:hover { background: var(--panel2); }
+.odd li span { color: #ffb3ad; font-size: 12.5px; }
+.idea .note { font-size: 12.5px; margin-top: 8px; }
+.call p.less { color: var(--warn); }
 .writer { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; font-size: 12.5px; color: var(--dim); }
 .writer .ghost { padding: 6px 12px; color: var(--accent); }
 .writer u { cursor: help; }
 .flag { color: var(--warn); font-size: 12.5px; }
-.tabs { display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); }
-.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 11px 10px 9px; color: var(--dim); font-size: 14px; }
+.tabs { position: sticky; top: 0; z-index: 1; background: var(--panel); display: flex; gap: 2px; padding: 0 12px; border-bottom: 1px solid var(--line); }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 11px 10px 9px; color: var(--dim); font-size: 14px; white-space: nowrap; }
 .tabs button.on { color: var(--text); border-color: var(--accent); }
-.calls { flex: 1; min-height: 0; overflow: auto; padding: 12px 20px 20px; }
+.calls { flex: 1 0 auto; padding: 12px 20px 20px; scroll-margin-top: 42px; }
 .calls > .note { margin: 0 0 8px; }
 .calls h3 { margin: 22px 0 4px; font-size: 15px; }
 .calls > h3:first-child { margin-top: 4px; }
@@ -173,7 +181,7 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .facts li { font-size: 13px; line-height: 1.45; padding: 2px 0 2px 10px; border-left: 3px solid var(--line); color: var(--dim); }
 .facts li.them { border-color: var(--them); } .facts li.works { border-color: var(--good); } .facts li.leans { border-color: var(--warn); } .facts li.you { border-color: var(--accent); }
 .see { background: none; border: 0; padding: 0; margin-left: 6px; color: var(--accent); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
-.ask { display: flex; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.ask { position: sticky; bottom: 0; background: var(--panel); display: flex; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
 .ask input { flex: 1; min-width: 0; }
 .ask[hidden] { display: none; }
 .times { position: absolute; left: 20px; right: 20px; bottom: 12px; display: none; }
@@ -193,6 +201,6 @@ table.mini tr.holds td:last-child { color: var(--good); }
 @media (max-width: 1150px) { .planpage { grid-template-columns: 1fr 460px; } }
 @media (max-width: 860px) {
   body { overflow: auto; } .top { flex-wrap: wrap; gap: 8px; } nav { flex-wrap: wrap; gap: 0; } .navbtn { white-space: nowrap; padding: 6px 9px; }
-  .planpage { grid-template-columns: 1fr; } .planpage .stage { height: 60vh; } .planpage .side { overflow: visible; border-left: 0; } .calls { overflow: visible; }
+  .planpage { grid-template-columns: minmax(0, 1fr); } .planpage .stage { height: 60vh; } .planpage .side { overflow: visible; border-left: 0; } .calls { overflow: visible; }
   .pick { flex-wrap: wrap; right: 16px; } .pick select { max-width: 44vw; } .tabs { overflow-x: auto; }
 }
