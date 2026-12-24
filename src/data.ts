@@ -45,6 +45,7 @@ export interface Deck {
   style: Record<Trait, { value: number; usual: number; rounds: number; stands: 'high' | 'low' | null } | null>;   // stands: far enough from the usual to say so, in a direction that came true later
   roles: { job: Job; who: string; agent: string; p: number; any: number; n: number; seen: [number, number, number, number][] }[];   // players who do a job more than an even share
   review: { id: string; kept: number; n: number; usual: number; lost: [number, number, number, number, number][] }[];               // their own rounds against the plays that work; lost: [index into games, round, x, y, hit at ms]
+  today: { plan: Record<string, number>; games: { before: Record<string, number>; tape: [number, 'atk' | 'def', string[]][] }[] };   // for the timeout card: how often to expect each thing, and what was seen in each full-buy round of `games`
   hits: [number, number, number, string, string][];                  // [index into games, round, seconds in, site, buy]
   roster: { name: string; agent: string }[];
 }
@@ -86,6 +87,12 @@ export interface ForecastFile {
   rules: { id: string; side: 'atk' | 'def'; name: string; broke: string; early: number; late: number; kept: number; verdict: Play['verdict'] }[];
   routes: Record<string, Record<string, { out: string; p: number }[]>>;
   advice: { plays: Play[]; follow: Follow[] } | null;
+  today: { kinds: Record<'trap' | 'op' | 'opAtk' | 'site' | 'fake' | 'split' | 'lurk' | 'first' | 'opSpot', Trust>; pause: Record<'early' | 'late', { points: number; se: number }> & { n: number } };
+}
+/** How far today's rounds may be trusted over the plan (prep/today.ts). rule: how it does that (src/today.ts); null: today says nothing. */
+export interface Trust {
+  rule: { last: boolean; k: [number, number] } | null; gain: number; again: Record<'early' | 'late', { came: number; plan: number; rounds: number }>;
+  up: { plan: number; card: number; came: number; rounds: number; holds: boolean }; down: Trust['up'];
 }
 export const loadForecast = () => get<ForecastFile>('/local-data/forecast.json');
 export const loadModel = () => get<any>('/local-data/model.json');

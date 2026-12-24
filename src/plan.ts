@@ -3,11 +3,12 @@
 import { loadDeck, loadForecast, loadIndex, loadMap, titleCase, type Deck, type ForecastFile, type Index, type Job, type Play } from './data.ts';
 import { buildPack, different, PHASES, plainPlan, search, type Call, type Evidence, type Pack, type Phase, type Plan } from './gameplan.ts';
 import { COLORS, MapView } from './mapview.ts';
+import { bindTimeout, realGame, showSheet, timeoutMap, timeoutTab } from './timeout.ts';
 import { app, esc, h, pct, running, saveSel, sel } from './ui.ts';
 import { watch } from './watch.ts';
 
-type Tab = Phase | 'yours' | 'proof';
-const TABS: [Tab, string][] = [['defend', 'Defend'], ['attack', 'Attack'], ['plant', 'After plant'], ['mirror', 'Them on you'], ['yours', 'Your rounds'], ['proof', 'Proof']];
+type Tab = Phase | 'yours' | 'today' | 'proof';
+const TABS: [Tab, string][] = [['defend', 'Defend'], ['attack', 'Attack'], ['plant', 'After plant'], ['mirror', 'Them on you'], ['yours', 'Your rounds'], ['today', 'Timeout'], ['proof', 'Proof']];
 const post = (body: object) => fetch('/api/strategist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 let busy: AbortController | null = null, tab: Tab = 'defend';
 
@@ -59,6 +60,7 @@ export async function showPlan() {
   const calls = () => plan.calls.filter(c => c.phase === tab), odd = different(K), broke = mine ? yours(F, mine) : [];
   const draw = () => {
     times.classList.toggle('on', tab === 'defend'); if (stop) return; view.drawBase();
+    if (tab === 'today' && !reply) { timeoutMap(view, map, deck, F); return; }
     if (tab === 'yours' && !reply) { const r = broke[lit]; if (r) view.heat(r.lost.map(q => ({ x: q[2], y: q[3] })), COLORS.accent, 3.5); return; }
     const c = reply ? { cites: reply.cites } : calls()[lit]; if (!c) return;
     const seen = new Set<string>(); for (const e of show(c.cites)) { const k = e.spot && !e.key.startsWith('route') ? `${e.key.split(':')[0]}${e.spot.name}` : e.id; if (!seen.has(k)) { seen.add(k); paint(e); } }
@@ -88,14 +90,15 @@ export async function showPlan() {
   const play = (of: Deck, what: Parameters<typeof watch>[3]) => { stop?.(); stage.scrollIntoView({ block: 'nearest' }); stop = watch(view, stage, of, what, () => { stop = null; draw(); }); };
   const render = () => {
     renderIdea();
-    el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => { const n = plan.calls.filter(c => c.phase === b.dataset.tab).length; b.classList.toggle('on', b.dataset.tab === tab); b.hidden = b.dataset.tab === 'yours' ? !broke.length : b.dataset.tab !== 'proof' && !n; });
+    el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => { const n = plan.calls.filter(c => c.phase === b.dataset.tab).length; b.classList.toggle('on', b.dataset.tab === tab); b.hidden = b.dataset.tab === 'yours' ? !broke.length : b.dataset.tab === 'today' ? !Object.keys(deck.today.plan).length : b.dataset.tab !== 'proof' && !n; });
     const box = $('.calls');
     box.innerHTML = (reply ? `<article class="call on reply"><div><small>${esc(reply.q)}</small>${reply.bad.length ? `<p class="flag" title="It ${esc(reply.bad.join('; it '))}">The AI’s answer failed the fact check twice, so it is not shown. This is the evidence:</p>` : `<p>${esc(reply.text)}</p>${reply.ai && small(by()) ? `<p class="note">Answered by ${esc(by())}. A small model: its facts are checked, its reasoning is not.</p>` : ''}`}${facts(reply.cites)}<button class="see" data-close>Close</button></div></article>` : '')
-      + (tab === 'proof' ? proof(F, K) : tab === 'yours' ? yourRounds(broke, us.name, mine!, lit) : `<p class="note">${esc(PHASES[tab])}</p>${calls().map(callCard).join('')}`);
+      + (tab === 'proof' ? proof(F, K) : tab === 'today' ? timeoutTab(deck, F, plan) : tab === 'yours' ? yourRounds(broke, us.name, mine!, lit) : `<p class="note">${esc(PHASES[tab as Phase])}</p>${calls().map(callCard).join('')}`);
     box.querySelectorAll<HTMLElement>('.call[data-i]').forEach(a => (a.onclick = e => { if ((e.target as HTMLElement).closest('button')) return; lit = Number(a.dataset.i); reply = null; running.stop?.(); render(); }));
     box.querySelectorAll<HTMLButtonElement>('[data-ev]').forEach(b => { b.onmouseenter = () => { if (stop) return; view.drawBase(); paint(ev(b.dataset.ev!)!); }; b.onmouseleave = draw; b.onclick = () => { lit = Number((b.closest('.call') as HTMLElement).dataset.i); reply = null; render(); }; });
     watchable(box);
     box.querySelectorAll<HTMLButtonElement>('[data-lost]').forEach(b => (b.onclick = () => { lit = Number(b.dataset.lost); const r = broke[lit]; render(); play(mine!, { key: `broke:${r.id}`, group: 'you', text: `Lost, and ${r.broke}.`, seen: r.lost }); }));
+    if (tab === 'today') bindTimeout(box, deck, () => { closeWatch(); render(); }, n => play(deck, { key: 'today', group: 'them', text: 'From the timeout card.', seen: [[realGame(), n, 0, 0]] }), () => { closeWatch(); showSheet(deck, F, plan, us.name, odd, () => void showPlan()); });
     const x = box.querySelector<HTMLButtonElement>('[data-close]'); if (x) x.onclick = () => { reply = null; render(); };
     draw();
   };

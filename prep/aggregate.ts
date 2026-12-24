@@ -13,6 +13,7 @@ import { CELL, econ, landing, loadCallouts, lookOf, nearest, opFight, sitePause,
 import { attackPlan } from './strategy.ts';
 import { roles } from './roles.ts';
 import { styles } from './style.ts';
+import { today } from './today.ts';
 
 const MAX_GAMES_PER_DECK = 16, MAX_MOMENTS = 60; // per deck, for each of the movement and aim drills
 
@@ -83,8 +84,8 @@ export async function aggregate(out: string) {
   // Predictions made from earlier matches only (also writes profiles/ and model.json).
   const pred = await predict(out);
   // What each habit is worth next match, how each team plays, and which advice works. All checked on later matches.
-  const games = listGames(out), next = forecast(games, callouts, rasters), rows = measure(games, callouts), style = styles(games, callouts, rows), who = roles(games, callouts), record = review(rows), advice = judge(rows), at = new Map(games.map((g, i) => [g.id!, i]));
-  writeFileSync(path.join(out, 'forecast.json'), JSON.stringify({ habits: next.metrics, style: style.held, roles: who.held, routes: next.routes, advice, rules: advice ? rules(rows) : [] }));
+  const games = listGames(out), next = forecast(games, callouts, rasters), rows = measure(games, callouts), style = styles(games, callouts, rows), who = roles(games, callouts), record = review(rows), advice = judge(rows), live = today(games, callouts), at = new Map(games.map((g, i) => [g.id!, i]));
+  writeFileSync(path.join(out, 'forecast.json'), JSON.stringify({ habits: next.metrics, style: style.held, roles: who.held, routes: next.routes, advice, rules: advice ? rules(rows) : [], today: live.file }));
   /** Only today's roster: a habit of a player who left says nothing about the next match. */
   const named = (teamId: string, h: Habit) => {
     const { id, ...rest } = h; if (TEAMWIDE.has(h.kind)) return [{ ...rest, what: id }];
@@ -153,6 +154,7 @@ export async function aggregate(out: string) {
       }
     }
     deck.roles = deck.roster.flatMap((p: any) => who.of(ids.get(p.name)!, p.name, p.agent, map, back)); deck.review = record(teamId, map, back);
+    deck.today = live.of(teamId, map, deck.games.map((q: any) => `${q.seriesId}-${q.gameNumber}`));
     writeFileSync(path.join(decksDir, `${teamId}__${map}.json`), JSON.stringify(deck));
     const count = (t: string) => deck.drills.filter((d: any) => d.type === t && d.game >= deck.held).length;   // for practice
     if (!teamMaps.has(teamId)) teamMaps.set(teamId, {});

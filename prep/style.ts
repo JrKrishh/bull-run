@@ -19,14 +19,15 @@ export interface Style { value: number; usual: number; rounds: number; stands: '
 
 export interface Seen { gi: number; who: string; base: string; v: number }
 export interface Said { said: number; was: number; usual: number; w: number }
-/** Goes through the matches in order: says how far `who` will be from the usual of its `base`, then looks, then learns. */
-export function lean(seen: Seen[], games: number, pull: number, fade: number, split = 0.7, min = 15) {
+/** Goes through the matches in order: says how far `who` will be from the usual of its `base`, then looks, then learns. `each` gets what was said and what came, match by match. */
+export function lean(seen: Seen[], games: number, pull: number, fade: number, split = 0.7, min = 15, each?: (gi: number, who: string, said: number, vs: number[]) => void) {
   const usual = new Map<string, { s: number; n: number }>(), who = new Map<string, { s: number; n: number; all: number }>(), test: Said[] = [], off = (t: { s: number; n: number }) => t.s / (t.n + pull);
   for (let i = 0; i < seen.length; ) {
     const now = new Map<string, Seen[]>(); let j = i; for (; j < seen.length && seen[j].gi === seen[i].gi; j++) { const k = `${seen[j].who}|${seen[j].base}`, l = now.get(k); if (l) l.push(seen[j]); else now.set(k, [seen[j]]); }
     for (const l of now.values()) {
       const U = usual.get(l[0].base); if (!U || U.n < 50) continue;
       const avg = U.s / U.n, T = who.get(l[0].who) ?? { s: 0, n: 0, all: 0 };
+      each?.(seen[i].gi, l[0].who, avg + off(T), l.map(o => o.v));
       if (seen[i].gi / games >= split && T.all >= min) test.push({ said: avg + off(T), was: l.reduce((q, o) => q + o.v, 0) / l.length, usual: avg, w: l.length });
       T.s = (T.s + l.reduce((q, o) => q + o.v - avg, 0)) * fade; T.n = (T.n + l.length) * fade; T.all += l.length; who.set(l[0].who, T);
     }

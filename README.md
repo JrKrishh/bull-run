@@ -11,7 +11,8 @@ Pick your team, the opponent and the map. You get a plan in four parts: when the
 5. **A fact checker that does not trust the AI.** Every call must cite its evidence. Code then checks each number, player, agent and place against that evidence, refuses thrown-out advice, and refuses claims about the opponent that cite no habit of theirs. A refused call gets one rewrite, then it is thrown away and the built-in call stands. The screen says how many passed.
 6. **One click to the proof.** Each call is drawn on the map, and "Watch 12 rounds" replays the real rounds behind it, seen from above on a map drawn only from where pros have stood (no Riot artwork).
 7. **Your own rounds.** The same plays, held against your team's last games on the map: how often you did each one, how often every team does, and the rounds you lost without it, ready to watch.
-8. **Ask it.** "What if they get the Operator?" shows the matching evidence at once. The AI's answer follows, from the same evidence and through the same checker (4 to 10 s with a 4-billion-parameter model on a laptop); one that still fails after a rewrite is not shown.
+8. **A timeout card.** Tick what the opponent did in each full-buy round, and it says what today changes in the plan and what it does not. It prints as one page with the calls, because players may not use devices in a match and coaches may read from paper. Or replay any of their real matches round by round and watch the card change its mind.
+9. **Ask it.** "What if they get the Operator?" shows the matching evidence at once. The AI's answer follows, from the same evidence and through the same checker (4 to 10 s with a 4-billion-parameter model on a laptop); one that still fails after a rewrite is not shown.
 
 No model installed? The plan still works: the same evidence written out in plain words, and questions find the evidence without AI.
 
@@ -120,6 +121,34 @@ We first counted how many of our own 169 Cloud9 plans said anything about the op
 | Has the Operator | 5% | 25% | **26%** |
 
 Teams that use more early utility, have fewer Operators, fight earlier, stay closer together or bring everybody to the hit kept doing so too. Not everything did: teams that had been slow to hit were not slow in their next matches, so the app no longer calls anybody patient. Buying after a lost pistol round and saving after a plant had too few rounds to say. Now 167 of the 169 plans name at least one thing that sets the opponent apart, and most name four.
+
+## In a timeout, what should change?
+
+A coach gets two 60-second timeouts a map and halftime. Two rulebooks we read ([VCT rules as published for ASCENT 2027](https://ascentlk.com/rulebook), [Esports World Cup 2026](https://cdn.esportsworldcup.com/resources/uploads/EWC_26_VALORANT_Rulebook_0f6e4b0cec.pdf)) set out when coach and players may talk; the first also keeps devices away from players and lets the coach use written or printed material. So `prep/today.ts` asks: when does what you saw today beat the plan made from earlier matches? Full-buy rounds only, latest 30% of matches.
+
+| Seen in two rounds running | Plan alone says | Came again next round |
+|---|---|---|
+| An Operator on defence | 41% | **73%** |
+| An Operator on attack | 23% | **61%** |
+| A trap on the same site | 58% | **73%** |
+| A hit on the same site | 46% | 45% |
+| The same player in their first fight, attacking | 31% | 31% |
+| A fake | 28% | 31% |
+| Somebody staying far away from the hit | 32% | 37% |
+| Their Operator in the same area | 45% | 49% |
+
+So the rules on the card, chosen on the 40–70% stretch: for traps the plan counts as two rounds and every round of today counts as one. For the Operator only the last full-buy round counts: if they had it, the plan counts as one round, if not, as three (four on attack). The site they hit never moves the card, however often they hit it. When the card overruled the plan in the later matches:
+
+| The card said | Rounds | Plan | Card | Came |
+|---|---|---|---|---|
+| Now expect a trap there | 1,538 | 35% | 64% | **61%** |
+| Stop expecting a trap there | 983 | 63% | 35% | **37%** |
+| Now expect their Operator on defence | 1,905 | 36% | 68% | **71%** |
+| Stop expecting it | 394 | 55% | 42% | **40%** |
+| Be ready for an Operator on attack | 578 | 17% | 59% | **50%** |
+| Stop expecting it | 37 | 55% | 44% | 49%: too few rounds, so the card may not say it |
+
+Two more things we checked. **The pause itself wins nothing we can measure:** the team that lost the last round wins the next one no more often after a timeout (+0.6 ±0.9 points earlier, −0.2 ±1.4 later, 4,777 timeouts found from the clock; the data does not say who called them). **Map win records do not last:** teams that had won 24 points more often on a map than overall won 4 points less often than overall there afterwards (105 cases, ±5), so the app shows no "best maps". Maps that get played are the ones neither team banned, which hides part of any real difference.
 
 ## How good are the predictions?
 
