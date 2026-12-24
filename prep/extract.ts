@@ -19,6 +19,8 @@ async function* lines(file: string): AsyncGenerator<string> {
 
 export interface Cast { t: number; s: number; ab: string; sl: string; x: number; y: number; z: number; dx: number; dy: number; dz: number; q: string }
 export interface Kill { t: number; k: number; v: number; w: string; kx: number; ky: number; vx: number; vy: number }
+/** One gun hit: who shot whom, with what, where it landed, and both positions (so the shooter's aim line). */
+export interface Hit { t: number; a: number; v: number; w: string; p: string; d: number; ax: number; ay: number; vx: number; vy: number }
 export interface Round {
   n: number;
   fe: number;                       // freeze end, epoch ms; every t below is ms after it
@@ -32,7 +34,8 @@ export interface Round {
   defuse: number | null;
   load: number[];                   // loadout value per slot at freeze end
   gun: string[];                    // main weapon per slot at freeze end
-  op: { t: number; s: number; on: boolean }[]; // Operator picked up / dropped during the round
+  hits: Hit[];
+  spike: { t: number; s: number; on: boolean }[]; // spike picked up / dropped (GRID logs no gun pickups)
 }
 export interface Game {
   seriesId: string; gameId: string; gameNumber: number; map: string; patch: string;
@@ -44,7 +47,19 @@ export interface Game {
 
 const GUN_RANK = ['operator', 'odin', 'outlaw', 'marshal', 'vandal', 'phantom', 'guardian', 'bulldog', 'ares', 'judge', 'bucky',
   'spectre', 'stinger', 'sheriff', 'ghost', 'frenzy', 'shorty', 'classic'];
+const GUNS = new Set(GUN_RANK);
 const r1 = (v: number) => Math.round(v);
+
+/**
+ * Buy phases are not always 30 s (rounds 1 and 13, overtime, timeouts), so times noted before the barriers drop are
+ * provisional. Once the real moment is known, move them all onto it: everything from the buy phase is then negative.
+ */
+export function setFreezeEnd(R: Round, at: number) {
+  const shift = R.fe - at;
+  for (const sn of R.snaps) sn[0] = (sn[0] as number) + shift;
+  for (const list of [R.casts, R.kills, R.hits, R.spike]) for (const e of list) e.t += shift;
+  R.fe = at;
+}
 
 export async function extract(sid: string, outDir: string, meta: { event: string } = { event: '' }) {
   const feed = path.join(DATA_DIR, 'val', `events_${sid}_grid.jsonl.zst`);
@@ -107,7 +122,7 @@ export async function extract(sid: string, outDir: string, meta: { event: string
       if (type === 'game-started-round') {
         const id = [e.actor, e.target].find((x: any) => x?.type === 'round')?.id ?? '';
         const n = Number(/round-(\d+)/.exec(id)?.[1] ?? G.rounds.length + 1);
-        round = { n, fe: at + 30000, len: 0, atk: '', win: null, winType: null, snaps: [], casts: [], kills: [], plant: null, defuse: null, load: [], gun: [], op: [] };
+        round = { n, fe: at + 30000, len: 0, atk: '', win: null, winType: null, snaps: [], casts: [], kills: [], plant: null, defuse: null, load: [], gun: [], hits: [], spike: [] };
         G.rounds = G.rounds.filter(r => r.n !== n); // a replayed round replaces the earlier attempt
         G.rounds.push(round);
         continue;
@@ -116,7 +131,7 @@ export async function extract(sid: string, outDir: string, meta: { event: string
       const R: Round = round;
 
       if (type === 'round-ended-freezetime') {
-        R.fe = at;
+        setFreezeEnd(R, at);
         const gm = e.seriesState?.games?.find((x: any) => x.id === G.gameId);
         for (const t of gm?.teams ?? []) {
           if (t.side === 'attacker') R.atk = t.id;
@@ -163,7 +178,14 @@ export async function extract(sid: string, outDir: string, meta: { event: string
       } else if (type === 'player-completed-defuseBomb') {
         R.defuse = tRel();
       } else if (type === 'player-pickedUp-item' || type === 'player-dropped-item') {
-        if (e.target?.id === 'operator') R.op.push({ t: tRel(), s: sl(e.actor?.id), on: type === 'player-pickedUp-item' });
+        const s = sl(e.actor?.id);
+        if (e.target?.id === 'spike' && s >= 0) R.spike.push({ t: tRel(), s, on: type === 'player-pickedUp-item' });
+      } else if (type === 'player-damaged-player') {
+        const dl = e.actor?.stateDelta?.round, w = dl?.damageDealtSources?.[0]?.source?.name;
+        const ap = e.actor?.state?.game?.position, vp = e.target?.state?.game?.position;
+        const a = sl(e.actor?.id), v = sl(e.target?.id);
+        if (GUNS.has(w) && ap && vp && a >= 0 && v >= 0)
+          R.hits.push({ t: tRel(), a, v, w, p: dl.damageDealtTargets?.[0]?.target?.name ?? '', d: dl.damageDealt ?? 0, ax: r1(ap.x), ay: r1(ap.y), vx: r1(vp.x), vy: r1(vp.y) });
       } else if (type === 'team-won-round') {
         R.win = e.actor?.id ?? null;
         R.winType = e.actor?.stateDelta?.round?.winType ?? null;
@@ -179,6 +201,7 @@ export async function extract(sid: string, outDir: string, meta: { event: string
     if (rolledBack.has(gm.gameId)) continue;
     gm.rounds = gm.rounds.filter(r => r.atk && r.win).sort((a, b) => a.n - b.n);
     if (gm.rounds.length < 10) continue;
+    for (const r of gm.rounds) for (const l of [r.snaps, r.casts, r.kills, r.hits] as any[][]) l.sort((a, b) => (a.t ?? a[0]) - (b.t ?? b[0])); // GRID logs a few events late
     const f = path.join(outDir, `${sid}-${gm.gameNumber}.json`);
     writeFileSync(f, JSON.stringify(gm));
     written.push(f);

@@ -1,5 +1,5 @@
 // The evidence behind each drill: what this team usually does in the same spot, counted over the deck.
-import { ABILITY_NAMES, titleCase, type Deck, type Drill } from './data.ts';
+import { ABILITY_NAMES, angDiff, titleCase, type Deck, type Drill } from './data.ts';
 
 export interface Evidence {
   key: string;                       // habit id used for spaced repetition
@@ -64,6 +64,23 @@ export function evidence(deck: Deck, d: Drill): Evidence {
       points: mine.map(x => ({ x: x.answer.x, y: x.answer.y })),
     };
   }
+  if (d.type === 'next') {
+    const who = holderName(d), from = d.answer.from!, past = d.pastTo ?? [], n = d.model?.n ?? 0, k = past.find(p => p[0] === d.answer.region)?.[1] ?? 0;
+    return {
+      key: `next:${who}:${d.side}:${from}`, label: `${who} from ${from} (${d.side === 'atk' ? 'attack' : 'defense'}): 10 s later`,
+      headline: n >= 5 ? `Ten seconds after being at ${from}, ${who} was at ${d.answer.region} in ${k} of ${n} earlier moments.` : `${who} was ${n ? `rarely seen at ${from} before (${n} moment${n === 1 ? '' : 's'})` : `never seen at ${from} before`}, so this one leans on what other pros do there.`,
+      bars: n >= 5 ? past.map(([label, c]) => ({ label, n: c, hit: label === d.answer.region })) : [], total: n,
+      lines: ['Counted from matches before this one.'], points: d.points ?? [],
+    };
+  }
+  if (d.type === 'aim') {
+    const who = holderName(d), past = d.past ?? [], ang = past.map(p => Math.atan2(p[3] - p[1], p[2] - p[0])), k = ang.filter(a => angDiff(a, d.answer.aim!) <= Math.PI / 6).length;
+    return {
+      key: `aim:${who}:${d.side}:${d.answer.region}`, label: `${who} shooting from ${d.answer.region} (${d.side === 'atk' ? 'attack' : 'defense'})`,
+      headline: past.length >= 4 ? `From ${d.answer.region}, ${who} shot this way (within 30°) in ${k} of the last ${past.length} fights there.` : `${who} has ${past.length ? `only ${past.length}` : 'no'} earlier fight${past.length === 1 ? '' : 's'} from ${d.answer.region}, so this one leans on what other pros do there.`,
+      bars: [], total: past.length, lines: [`This time: ${titleCase(d.answer.gun ?? 'gun')}, at someone in ${d.answer.at}.`, 'Counted from matches before this one.'], points: [],
+    };
+  }
   const who = holderName(d), ab = abilityName(d.ability);
   const mine = deck.drills.filter(x => x.type === 'trap' && holderName(x) === who && x.ability === d.ability);
   const region = d.answer.region;
@@ -76,6 +93,12 @@ export function evidence(deck: Deck, d: Drill): Evidence {
     lines: [`Set ${mine.filter(x => x.answer.t < 0).length} of ${mine.length} times during the buy phase.`],
     points: mine.map(x => ({ x: x.answer.x, y: x.answer.y })),
   };
+}
+
+/** Direction score: full marks within 10 degrees, nothing past 90; within 30 counts as correct. */
+export function scoreAim(diffRad: number) {
+  const deg = (diffRad * 180) / Math.PI;
+  return { pts: Math.round(Math.max(0, Math.min(100, (100 * (90 - deg)) / 80))), correct: deg <= 30 };
 }
 
 /** Distance-based score for click questions: full marks within 3 m, nothing past 25 m; same callout counts as correct. */

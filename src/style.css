@@ -93,3 +93,27 @@ th { color: var(--dim); font-weight: 600; background: var(--panel); }
 td.hab { text-align: left; max-width: 360px; }
 td.c { font-variant-numeric: tabular-nums; font-weight: 600; }
 .empty { color: var(--dim); padding: 40px; }
+
+.card.model { border-color: #0d4a63; background: #0f212d; }
+.vs { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
+.vs b { color: var(--text); }
+
+/* Player files */
+.files { display: grid; grid-template-columns: 250px 1fr 420px; width: 100%; min-height: 0; }
+.files .col { border-width: 0 1px 0 0; border-radius: 0; }
+.files .item { flex-direction: column; align-items: flex-start; gap: 3px; }
+.hud.wrap { right: 16px; flex-wrap: wrap; gap: 6px; pointer-events: auto; }
+.hud .gap { width: 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.chip { font-size: 12px; padding: 5px 10px; border-radius: 14px; border: 1px solid var(--line); background: rgba(18, 26, 35, 0.9); color: var(--dim); }
+.chip.on { color: var(--text); border-color: var(--accent); background: #0f2533; }
+.chip.clear { color: var(--warn); }
+table.mini { width: 100%; font-size: 12.5px; }
+table.mini th, table.mini td { border: 0; border-bottom: 1px solid var(--line); padding: 5px 4px; background: none; font-variant-numeric: tabular-nums; }
+table.mini th:first-child, table.mini td:first-child { text-align: left; }
+.bar.wide { grid-template-columns: 170px 1fr 74px; }
+.card .bar { grid-template-columns: 110px 1fr 74px; }
+.card .bar.wide { grid-template-columns: 170px 1fr 74px; }
+.tips { margin: 18px 0; display: flex; flex-direction: column; gap: 8px; max-width: 760px; }
+.tip { border-left: 3px solid var(--line); background: var(--panel); padding: 10px 14px; border-radius: 0 8px 8px 0; line-height: 1.45; }
+.tip.miss { border-color: var(--warn); } .tip.good { border-color: var(--good); } .tip small { color: var(--dim); }

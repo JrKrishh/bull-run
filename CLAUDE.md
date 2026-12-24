@@ -15,12 +15,25 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 
 ## Layout
 - `prep/extract.ts` — one series feed (+ ability supplement) -> `local-data/games/<series>-<game>.json`
-  (rounds: snapshots of all 10 positions, casts with aim, kills, plant, loadouts, Operator pickups).
+  (rounds: snapshots of all 10 positions, casts with aim, kills, gun hits, plant, loadouts, spike carrier).
 - `prep/aggregate.ts` — maps (density raster + callouts + minimap orientation), decks per team per map
   (drills: site / op / trap), `index.json`.
-- `prep/build.ts` — parallel cached extraction (`local-data/games/.done/`) then aggregate. `--aggregate-only`.
+- `prep/round.ts` — shared round helpers (callouts, positions, pauses, landing estimate).
+- `prep/model.ts` / `prep/predict.ts` / `prep/strategy.ts` — online models, run in date order, predict first and learn
+  after the match; writes `profiles/` and `model.json`, and hands site reads + where-next/aim drills to aggregate.
+- `prep/build.ts` — parallel cached extraction (`local-data/games/.done-v3/`, bump on format change) then aggregate (~6 min).
+  `--aggregate-only`.
 - `src/` — Vite + TypeScript app, no framework. `mapview.ts` draws the map, `replay.ts` interpolates
-  positions, `habits.ts` counts the evidence, `srs.ts` profiles + Leitner boxes (localStorage), `main.ts` screens.
+  positions, `habits.ts` counts the evidence, `srs.ts` profiles + Leitner boxes (localStorage), `drill.ts` one drill,
+  `players.ts` player files, `reads.ts` + `tendencies.ts` the user's own reads and the model table, `main.ts` the rest.
+
+## Rules learned on 24 Dec
+- Never let a prediction see its own match (test: `no peeking`). Tune only on the 40-70% stretch, never on the last 30%.
+- A player's own history adds ~0 to 10-second movement, aim and gun-fight predictions. Do not claim otherwise in text.
+- Players are "they" in every text: this data is largely Game Changers.
+- Buy phases are longer than 30 s in rounds 1 and 13, overtime and after timeouts: times before the barriers drop are
+  re-based when the freeze end is known (`setFreezeEnd`). Missing this put buy-phase utility 40-60 s into the round.
+- GRID `pickedUp-item` / `dropped-item` only cover the spike, never guns.
 
 ## Data facts (checked 24 Dec)
 - Positions are NOT a continuous track: every ability/damage event's `seriesState` carries all ten players'

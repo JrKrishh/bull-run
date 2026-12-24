@@ -1,15 +1,15 @@
 // Unit tests on invented data only (the GRID data is licensed and never part of the repo).
 import { describe, expect, it } from 'vitest';
-import { commitTime, econ, landing, posAt, CELL } from '../prep/aggregate.ts';
+import { commitTime, econ, landing, posAt, CELL } from '../prep/round.ts';
 import { playersAt } from '../src/replay.ts';
 import { scoreClick } from '../src/habits.ts';
-import type { Round } from '../prep/extract.ts';
+import { setFreezeEnd, type Round } from '../prep/extract.ts';
 import type { Drill } from '../src/data.ts';
 
 const snap = (t: number, xy: [number, number][]) => [t, ...xy.flat()];
 const round = (over: Partial<Round> = {}): Round => ({
   n: 5, fe: 0, len: 90000, atk: 'A', win: 'A', winType: null, snaps: [], casts: [], kills: [], plant: null, defuse: null,
-  load: [4000, 4000, 4000, 4000, 4000, 800, 800, 800, 800, 800], gun: [], op: [], ...over,
+  load: [4000, 4000, 4000, 4000, 4000, 800, 800, 800, 800, 800], gun: [], hits: [], spike: [], ...over,
 });
 
 describe('economy', () => {
@@ -25,6 +25,17 @@ describe('positions at a time', () => {
   const r = round({ snaps: [snap(0, [[0, 0]]), snap(5000, [[1000, 0]])] });
   it('nearest snapshot by default', () => expect(posAt(r, 0, 4000)).toEqual([1000, 0]));
   it('only the past when frozen', () => expect(posAt(r, 0, 4000, true)).toEqual([0, 0]));
+});
+
+describe('long buy phases', () => {
+  it('moves everything noted before the barriers drop onto the real start of the round', () => {
+    // Round starts at 100 s; the buy phase was guessed at 30 s but lasted 70.
+    const r = round({ fe: 130000, snaps: [snap(-30000, [[0, 0]]), snap(35000, [[1, 1]])], casts: [{ t: 30000 } as any], kills: [], spike: [{ t: 10000, s: 0, on: true }] });
+    setFreezeEnd(r, 170000);
+    expect(r.fe).toBe(170000);
+    expect(r.snaps.map(s => s[0])).toEqual([-70000, -5000]);
+    expect(r.casts[0].t).toBe(-10000); expect(r.spike[0].t).toBe(-30000);
+  });
 });
 
 describe('commit time', () => {

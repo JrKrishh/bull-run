@@ -7,12 +7,24 @@ export interface MapData {
 }
 export interface Cast { t: number; s: number; ab: string; sl: string; x: number; y: number; z: number; dx: number; dy: number; dz: number; q: string }
 export interface Kill { t: number; k: number; v: number; w: string; kx: number; ky: number; vx: number; vy: number }
-export type DrillType = 'site' | 'op' | 'trap';
+export type DrillType = 'site' | 'op' | 'trap' | 'next' | 'aim';
+export interface Why { name: string; v: number }
+export interface AimRead { angle: number; share: number; n: number }
+/** What the model said before this match was played (it had only seen earlier ones). */
+export interface ModelRead {
+  p?: Record<string, number>; why?: Why[]; rounds?: number;                 // which site
+  top?: { name: string; p: number; x: number; y: number }[]; n?: number;     // where next
+  aim?: AimRead | null;
+}
 export interface Drill {
   type: DrillType; game: number; n: number; side: 'atk' | 'def'; econ: string; oppEcon: string; win: boolean;
   players: { name: string; agent: string; us: boolean }[];
-  freeze: number; look?: string; holder?: number; ability?: string;
-  answer: { site?: string; t: number; x: number; y: number; region: string; how?: string };
+  freeze: number; look?: string; holder?: number; ability?: string; plan?: string;
+  answer: { site?: string; t: number; x: number; y: number; region: string; how?: string; aim?: number | null; from?: string; fx?: number; fy?: number; vx?: number; vy?: number; gun?: string; at?: string };
+  model?: ModelRead | null;
+  past?: number[][];                     // aim drills: their earlier fights from this callout [x, y, target x, target y]
+  pastTo?: [string, number][]; points?: { x: number; y: number }[]; // where-next drills: where they went from here before
+  shots?: { t: number; s: number; x: number; y: number }[];
   snaps: (number | null)[][]; casts: Cast[]; kills: Kill[];
 }
 export interface Deck {
@@ -22,7 +34,7 @@ export interface Deck {
 }
 export interface TeamEntry {
   id: string; name: string; events: string[]; games: number;
-  maps: Record<string, { games: number; used: number; site: number; op: number; trap: number; last: string }>;
+  maps: Record<string, { games: number; used: number; site: number; op: number; trap: number; next: number; aim: number; last: string }>;
 }
 export interface Index { built: string; maps: string[]; teams: TeamEntry[] }
 
@@ -33,6 +45,20 @@ function get<T>(url: string): Promise<T> {
 }
 export const loadIndex = () => get<Index>('/local-data/index.json');
 export const loadMap = (map: string) => get<MapData>(`/local-data/maps/${map}.json`);
+export interface GunRow { gun: string; w: number; l: number; rate: number; usual: number; est: number; edge: number; sure: number; head: number; usualHead: number; hits: number }
+export interface SideFile {
+  starts: [string, number][]; startsN: number; moments: number; stays: number; moves: number[][];
+  flow: { from: string; to: string; n: number; ax: number; ay: number; bx: number; by: number }[];
+  aims: { region: string; n: number; x: number; y: number; angle: number; focus: number }[];
+  fights: number[][]; early: number; fightsN: number; deaths: number[][]; deathsN: number; deathAt: [string, number][];
+}
+export interface PlayerFile { id: string; name: string; now: boolean; games: number; agents: string[]; sides: { atk: SideFile; def: SideFile }; guns: { rows: GunRow[]; rifle: { better: string; sure: number } | null } }
+export interface TeamFile {
+  games: number; players: PlayerFile[]; order: string[]; meaning: Record<string, string>;
+  plans: { n: number; econ: string; plan: string; site: string | null; win: boolean }[]; setups: { n: number; econ: string; setup: string; win: boolean }[];
+}
+export const loadTeamFile = (teamId: string, map: string) => get<TeamFile>(`/local-data/profiles/${teamId}__${map}.json`);
+export const loadModel = () => get<any>('/local-data/model.json');
 export const loadDeck = (teamId: string, map: string) => get<Deck>(`/local-data/decks/${teamId}__${map}.json`);
 
 export const nearest = (cs: Callout[], x: number, y: number) => {
@@ -41,6 +67,7 @@ export const nearest = (cs: Callout[], x: number, y: number) => {
   return best;
 };
 
+export const angDiff = (a: number, b: number) => { const d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d; };
 export const ABILITY_NAMES: Record<string, string> = {
   trapwire: 'Trapwire', spycam: 'Spycam', alarmbot: 'Alarmbot', turret: 'Turret', trademark: 'Trademark',
   'sonic-sensor': 'Sonic Sensor', shear: 'Shear', razorvine: 'Razorvine', 'barrier-mesh': 'Barrier Mesh',

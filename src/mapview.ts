@@ -7,6 +7,9 @@ export const COLORS = {
   them: '#ff5a4e', us: '#5aa9ff', accent: '#00aeef', good: '#3ddc97', bad: '#ff5a4e', warn: '#ffc857',
 };
 
+// The painted floor is the slow part, and every drill in a session uses the same one: keep it per map and size.
+const floors = new Map<string, HTMLCanvasElement>();
+
 export class MapView {
   readonly canvas: HTMLCanvasElement;
   readonly ctx: CanvasRenderingContext2D;
@@ -67,6 +70,8 @@ export class MapView {
   /** Paint the floor once into an offscreen canvas at display resolution. */
   private buildFloor() {
     const { w, h, cell, bounds } = this.m, d = this.densityBytes();
+    const key = `${this.m.map} ${this.canvas.width}x${this.canvas.height}`, ready = floors.get(key);
+    if (ready) { this.floor = ready; return; }
     // 1. Mask with a 1-cell closing so thin gaps between samples fill in.
     const mask = new Uint8Array(w * h), grown = new Uint8Array(w * h);
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
@@ -111,6 +116,8 @@ export class MapView {
     const fc = document.createElement('canvas'); fc.width = W; fc.height = H;
     fc.getContext('2d')!.putImageData(out, 0, 0);
     this.floor = fc;
+    if (floors.size > 8) floors.clear();   // window resizes would pile them up
+    floors.set(key, fc);
   }
 
   drawBase(opts: { labels?: boolean } = {}) {
@@ -149,6 +156,29 @@ export class MapView {
     const a = Math.atan2(ey - sy, ex - sx);
     c.beginPath(); c.moveTo(ex, ey); c.lineTo(ex - 8 * Math.cos(a - 0.45), ey - 8 * Math.sin(a - 0.45)); c.lineTo(ex - 8 * Math.cos(a + 0.45), ey - 8 * Math.sin(a + 0.45)); c.closePath(); c.fill();
     c.globalAlpha = 1;
+  }
+
+  /** A fan of view: from a spot, along a direction, this many degrees to each side. */
+  wedge(x: number, y: number, angle: number, halfDeg: number, lenM: number, color: string, alpha = 0.3) {
+    const c = this.ctx, h = (halfDeg * Math.PI) / 180;
+    c.globalAlpha = alpha; c.fillStyle = color; c.beginPath(); c.moveTo(...this.toScreen(x, y));
+    for (let k = -6; k <= 6; k++) c.lineTo(...this.toScreen(x + Math.cos(angle + (h * k) / 6) * lenM * 100, y + Math.sin(angle + (h * k) / 6) * lenM * 100));
+    c.closePath(); c.fill(); c.globalAlpha = 1;
+  }
+
+  line(x: number, y: number, x2: number, y2: number, color: string, width = 1.5, alpha = 1, head = false) {
+    const c = this.ctx, [a, b] = this.toScreen(x, y), [d, e] = this.toScreen(x2, y2);
+    c.globalAlpha = alpha; c.strokeStyle = color; c.fillStyle = color; c.lineWidth = width; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke();
+    if (head) { const g = Math.atan2(e - b, d - a), s = 5 + width * 1.5; c.beginPath(); c.moveTo(d, e); c.lineTo(d - s * Math.cos(g - 0.45), e - s * Math.sin(g - 0.45)); c.lineTo(d - s * Math.cos(g + 0.45), e - s * Math.sin(g + 0.45)); c.closePath(); c.fill(); }
+    c.globalAlpha = 1;
+  }
+
+  /** A predicted place: the ring grows with the chance. */
+  chance(x: number, y: number, p: number, name: string, color: string) {
+    const c = this.ctx, [sx, sy] = this.toScreen(x, y), r = 8 + 26 * Math.sqrt(p);
+    c.globalAlpha = 0.18 + 0.4 * p; c.fillStyle = color; c.beginPath(); c.arc(sx, sy, r, 0, Math.PI * 2); c.fill();
+    c.globalAlpha = 1; c.strokeStyle = color; c.lineWidth = 1.5; c.setLineDash([4, 3]); c.stroke(); c.setLineDash([]);
+    c.font = '700 11px Bahnschrift, "Segoe UI", sans-serif'; c.fillStyle = color; c.textAlign = 'center'; c.fillText(`${name} ${Math.round(p * 100)}%`, sx, sy - r - 7);
   }
 
   cross(x: number, y: number, color: string, size = 6) {

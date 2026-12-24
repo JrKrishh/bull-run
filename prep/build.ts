@@ -11,7 +11,7 @@ const args = process.argv.slice(2);
 const jobs = Number(args[args.indexOf('--jobs') + 1]) || Math.max(1, availableParallelism() - 2);
 const OUT = path.resolve('local-data');
 const GAMES = path.join(OUT, 'games');
-const DONE = path.join(GAMES, '.done');
+const DONE = path.join(GAMES, '.done-v3'); // bump when extract.ts changes what it writes
 
 async function extractAll() {
   mkdirSync(DONE, { recursive: true });
