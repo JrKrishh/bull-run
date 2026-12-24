@@ -11,6 +11,10 @@ Every scouting tool hands the coach a report. Read the Round puts the report int
 5. **Beat the model:** a prediction model makes the same read, having only seen earlier matches. You see its odds and its reasons, and who was right.
 6. **Spaced repetition:** habits you miss come back sooner, and so do the kinds of rounds that keep fooling you. **My reads** tells you why you miss ("You call A too often"). The **coach board** shows which player has learned which habit before match day.
 
+**Match card** is the one page for the pre-match talk: the few habits to plan around, what is really theirs and not every team's, and what only looks strong. Its big number is what to expect **next match**, not what was counted (see below).
+
+**Match-day test** answers "is the practice working?". The team's latest games never appear in practice. Each player reads ten rounds from them before practising and ten different ones after, with no answers shown. The coach board adds the roster up and only calls it a gain when luck is unlikely.
+
 **Player files** open up one opponent on one map: where they set up, move, aim and die, how they do with each gun, and the team's strategies. Click the map to ask "if they are here, what next?".
 
 Built for the Cloud9 x JetBrains "Sky's The Limit" 2026 hackathon, Category 1 (VALORANT / Game Changers scouting).
@@ -32,6 +36,8 @@ npm run prep     # reads ../stl-grid-data, writes local-data/ (35 to 60 min on 8
 npm run dev      # http://localhost:5400
 ```
 
+**Short on time?** `npm run prep:quick` reads only the four events Cloud9 played in (115 of 857 series, about 4 min on 8 cores). Everything works, with fewer teams and a less experienced model. `npm run prep` later continues from there.
+
 Set `STL_DATA_DIR` if the data lives elsewhere. `npm run prep` also downloads the community callout table (place names and minimap orientation) from valorant-api.com once.
 
 ## What is in the data, and what is inferred
@@ -48,6 +54,32 @@ Set `STL_DATA_DIR` if the data lives elsewhere. `npm run prep` also downloads th
 | Aim direction | The line from shooter to victim at the first hit of each gun fight, and the caster's view at each ability. GRID has no continuous aim. |
 | Gun record | Fights that ended in a kill, with the gun each player last hit someone with that round (else the one they bought: GRID logs no gun pickups). |
 | Strategy names | Plain rules in `prep/strategy.ts` on positions and utility: fast hit, execute, late execute, split, fake or rotate, no site hit. |
+
+## Past rates fade, so we forecast the next match
+
+Scouting reports say "A in 9 of 11 rounds, 82%". We checked what happens next: every habit with at least five rounds behind it, for every team and map, against that team's next match on that map (`prep/forecast.ts`, last 30% of matches).
+
+| Habits shown as 70% or more | Said | Next match |
+|---|---|---|
+| Plain count, as scouting reports print it | 82% | **69%** |
+| Read the Round's forecast | 81% | **80%** |
+
+The forecast counts recent matches more, treats rounds of one match as partly the same evidence, and pulls small samples toward what every team does there. How strongly was chosen per kind of habit on the 40–70% stretch. The plain count is worst for "which site on this buy" (says 80%, comes true 54%) and best for "which site after this utility" (86%, 80%).
+
+## What went with stopping a hit
+
+Counter advice is usually a rule of thumb. We measured 17,061 full-buy hits, with player numbers, money and timing held equal, and only call it "holds" when the early 70% of matches and the later 30% agree (`prep/counter.ts`).
+
+| Around the hit | Change in the defence's chance: early, later | |
+|---|---|---|
+| One more player alive than them | +25, +27 points | holds |
+| Nobody over 45 m away, compared with everybody | +9, +10 | holds |
+| Everybody 15 m or more apart, compared with nobody | +6, +10 | holds |
+| Each ability used toward the site as they arrive | +1.9, +1.4 | holds |
+| One more defender on the site when they arrive | +2.1, +1.5 | not proven |
+| Each ability used toward it earlier in the round | −0.3, +0.2 | no effect |
+
+These things went together with winning. That is not proof that they cause it.
 
 ## How good are the predictions?
 
@@ -73,7 +105,8 @@ The GRID data is licensed only for this hackathon. This repository contains no d
 
 ## Built with
 
-- **WebStorm 2026.3** (JetBrains): the IDE for the whole project, TypeScript for both the data prep (run directly by Node 24) and the app (Vite).
+- TypeScript for both the data prep (run directly by Node 24) and the app (Vite).
+- **WebStorm 2026.3** (JetBrains): TODO before submitting, say what it was really used for.
 - Claude Code as the coding agent.
 
 ## Licence

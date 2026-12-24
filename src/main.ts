@@ -1,13 +1,15 @@
 // Read the Round: the screens around the drill (setup, session, results, coach board).
 import { loadDeck, loadIndex, loadMap, titleCase, type Deck, type DrillType, type Index } from './data.ts';
-import { runDrill, type Result } from './drill.ts';
-import { evidence, type Evidence } from './habits.ts';
+import { showCard } from './card.ts';
+import { modelRight, runDrill, type Result } from './drill.ts';
+import { evidence, practiceDeck, type Evidence } from './habits.ts';
+import { formFor, forms, gain } from './matchday.ts';
 import { showPlayers } from './players.ts';
 import { showReads } from './reads.ts';
 import * as srs from './srs.ts';
-import { app, esc, h, running, saveSel, sel, TYPE_INFO } from './ui.ts';
+import { app, esc, h, pct, running, saveSel, sel, TYPE_INFO } from './ui.ts';
 
-type Screen = 'setup' | 'players' | 'reads' | 'board';
+type Screen = 'setup' | 'card' | 'players' | 'reads' | 'board';
 function renderWho() {
   const p = srs.current();
   document.getElementById('who')!.innerHTML = p ? `Drilling as <b>${esc(p.name)}</b> · ${esc(p.role)}` : 'No player picked';
@@ -15,7 +17,7 @@ function renderWho() {
 function nav(screen: Screen) {
   document.querySelectorAll<HTMLButtonElement>('.navbtn').forEach(b => b.classList.toggle('on', b.dataset.nav === screen));
   running.stop?.(); running.stop = null;
-  ({ setup: showSetup, players: showPlayers, reads: showReads, board: showBoard })[screen]();
+  ({ setup: showSetup, card: showCard, players: showPlayers, reads: showReads, board: showBoard })[screen]();
 }
 document.querySelectorAll<HTMLButtonElement>('.navbtn').forEach(b => (b.onclick = () => nav(b.dataset.nav as Screen)));
 
@@ -75,18 +77,46 @@ async function showSetup() {
         <span>${TYPE_INFO[k][0]}<br><small style="margin:0">${TYPE_INFO[k][1]}</small></span><small>${m?.[k] ?? 0}</small></label>`).join('')}</div>
       <p class="note">Built from the last ${m?.used ?? 0} games on ${titleCase(sel.map)} (of ${m?.games ?? 0}), latest ${m ? new Date(m.last).toLocaleDateString() : '-'}. Every answer is a real round.</p>
       <button class="cta" id="go" ${srs.current() ? '' : 'disabled'}>START 10 DRILLS</button>
+      <div id="test"></div>
       ${srs.current() ? '' : '<p class="note">Pick or add a player first.</p>'}`;
     side.querySelectorAll<HTMLButtonElement>('[data-map]').forEach(b => (b.onclick = () => { sel.map = b.dataset.map!; drawSide(); saveSel(); }));
     side.querySelectorAll<HTMLInputElement>('[data-type]').forEach(c => (c.onchange = () => { c.checked ? sel.types.add(c.dataset.type as DrillType) : sel.types.delete(c.dataset.type as DrillType); saveSel(); }));
     (side.querySelector('#go') as HTMLButtonElement).onclick = () => startSession();
+    drawTest(side.querySelector('#test')!, m?.held ?? 0);
   };
   drawPlayers(); drawTeams(); drawSide();
+}
+
+// ---------- Match-day test ----------
+async function drawTest(box: Element, held: number) {
+  const p = srs.current(); if (!p) return;
+  if (!held) { box.innerHTML = '<p class="note">Match-day test: needs at least 3 games on this map.</p>'; return; }
+  const deck = await loadDeck(sel.team, sel.map), ts = srs.tests(p.id, deck), since = ts[0] ? srs.reads(p.id).filter(r => r.deck === srs.deckKey(deck) && r.at > ts[0].at).length : 0;
+  if (!box.isConnected || srs.current()?.id !== p.id) return;
+  const score = (t: srs.TestResult) => `<b>${t.right} / ${t.of}</b>${t.modelOf ? ` <small>(model ${t.model} / ${t.modelOf})</small>` : ''}`;
+  box.innerHTML = `<div class="card test"><div class="evid">MATCH-DAY TEST · THEIR LATEST ${held > 1 ? `${held} GAMES` : 'GAME'}, NEVER IN PRACTICE</div>
+    ${ts.length ? `<div class="h">Before practice ${score(ts[0])}</div>` : '<div class="l">Take it before you practise, and again after. Different rounds each time, no answers shown, so the difference is what you learned.</div>'}
+    ${ts[1] ? `<div class="h">After practice ${score(ts[1])}</div><div class="l">One player’s change of 3 or less can be luck. The coach board adds the roster up.</div>`
+      : `<button class="ghost" id="take">${ts.length ? `Take the second test (${since} drill${since === 1 ? '' : 's'} practised since)` : 'Take the first test'}</button>`}</div>`;
+  const b = box.querySelector<HTMLButtonElement>('#take'); if (b) b.onclick = () => startTest();
+}
+
+async function startTest() {
+  const p = srs.current(); if (!p) return;
+  const [deck, map] = await Promise.all([loadDeck(sel.team, sel.map), loadMap(sel.map)]), sitting = srs.tests(p.id, deck).length;
+  const set = forms(deck, srs.typesFor(p.role), d => modelRight(d, map))[formFor(p.id, sitting)];
+  if (set.length < 5) { alert('Too few rounds in their latest games for a fair test on this map.'); return; }
+  const results: Result[] = [];
+  for (let i = 0; i < set.length; i++) { const r = await runDrill(deck, map, set, i, results, `MATCH-DAY TEST ${sitting + 1} OF 2`); if (!r) return; results.push(r); }
+  const both = results.filter(r => r.model != null);
+  srs.addTest(p.id, deck, { at: Date.now(), right: results.filter(r => r.correct).length, of: results.length, model: both.filter(r => r.model).length, modelOf: both.length });
+  nav('setup');
 }
 
 // ---------- Drill session ----------
 async function startSession() {
   const p = srs.current(); if (!p) return;
-  const [deck, map] = await Promise.all([loadDeck(sel.team, sel.map), loadMap(sel.map)]);
+  const [full, map] = await Promise.all([loadDeck(sel.team, sel.map), loadMap(sel.map)]), deck = practiceDeck(full);
   const types = [...sel.types].filter(t => srs.typesFor(p.role).includes(t));
   const session = srs.buildSession(deck, p.id, types.length ? types : [...sel.types]);
   if (!session.length) { alert('No drills of those kinds for this team and map.'); return; }
@@ -132,20 +162,24 @@ async function showBoard() {
     if (cur) cur.n++; else habits.set(ev.key, { ev, n: 1, type: d.type });
   }
   const top = [...habits.values()].sort((a, b) => b.n - a.n).slice(0, 14);
-  const ps = srs.profiles();
+  const ps = srs.profiles(), tested = ps.map(p => ({ p, t: srs.tests(p.id, deck) })).filter(x => x.t.length), g = gain(tested.filter(x => x.t[1]).map(x => [x.t[0], x.t[1]]));
   const el = h(`<div class="screen board">
     <div class="evid">COACH BOARD · ${esc(deck.team.name.toUpperCase())} · ${titleCase(deck.map).toUpperCase()} · ${deck.games.length} GAMES, ${deck.rounds.atk + deck.rounds.def} ROUNDS</div>
     <h2 style="margin:6px 0 16px">Who has learned ${esc(deck.team.name)}'s habits</h2>
     ${ps.length ? '' : '<p class="note">No players yet.</p>'}
-    <table><tr><th>Habit (with the rounds behind it)</th>${ps.map(p => `<th>${esc(p.name)}<br><small>${esc(p.role)}</small></th>`).join('')}</tr>
-      ${top.map(({ ev }) => `<tr><td class="hab">${esc(ev.label)}</td>${ps.map(p => {
+    <table><tr><th>Habit (with the rounds behind it)</th><th>Next match</th>${ps.map(p => `<th>${esc(p.name)}<br><small>${esc(p.role)}</small></th>`).join('')}</tr>
+      ${top.map(({ ev }) => `<tr><td class="hab">${esc(ev.label)}</td><td class="hab">${ev.next && (ev.key.startsWith('site:') || ev.key.endsWith(`:${ev.next.out}`)) ? `${esc(ev.next.out)} ${pct(ev.next.p)}` : '-'}</td>${ps.map(p => {
         const s = srs.stats(p.id, deck)[ev.key];
         if (!s) return '<td class="c" style="color:var(--dim)">-</td>';
         const pc = Math.round((100 * s.right) / s.seen), col = s.box >= 3 ? 'var(--good)' : pc >= 50 ? 'var(--warn)' : 'var(--bad)';
         return `<td class="c" style="color:${col}">${s.right}/${s.seen}${s.box >= 3 ? ' ✓' : ''}</td>`;
       }).join('')}</tr>`).join('')}
     </table>
-    <p class="note" style="margin-top:14px">✓ = read correctly enough times in a row to count as learned (box 3 of 5). Green: learned · yellow: getting there · red: keeps missing it.</p>
+    <p class="note" style="margin-top:14px">✓ = read correctly enough times in a row to count as learned (box 3 of 5). Green: learned · yellow: getting there · red: keeps missing it. Next match: what to expect of the habit, not what was counted.</p>
+    <h2 style="margin:28px 0 6px">Is the practice working?</h2>
+    ${tested.length ? `<table><tr><th>Match-day test</th><th>Before</th><th>After</th><th>Model, same rounds</th></tr>${tested.map(({ p, t }) => `<tr><td class="hab">${esc(p.name)}</td><td class="c">${t[0].right} / ${t[0].of}</td><td class="c">${t[1] ? `${t[1].right} / ${t[1].of}` : '-'}</td><td class="c">${t.map(x => `${x.model} / ${x.modelOf}`).join(' then ')}</td></tr>`).join('')}</table>
+      ${g ? `<p class="note">Together: ${pct(g.before)} before, ${pct(g.after)} after, on rounds nobody had seen. ${g.real ? 'That is more than luck would usually give.' : 'That could still be luck: more players or more reads would settle it.'}</p>` : ''}`
+      : '<p class="note">No match-day tests yet. Each player takes one before practising and one after, from the Drill screen.</p>'}
   </div>`);
   app.replaceChildren(el);
 }

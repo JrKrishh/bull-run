@@ -37,21 +37,29 @@ function modelCard(d: Drill, right: boolean | null): string {
   return `<div class="card model"><div class="evid">THE MODEL ${mark}</div><div class="h">${said}</div>${pro.length ? `<div class="l">Why its first pick: ${esc(pro.join('; '))}.${con.length ? ` Against it: ${esc(con.join('; '))}.` : ''}</div>` : ''}<div class="l">It had only seen matches played before this one.</div></div>`;
 }
 
-export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: number, done: Result[]): Promise<Result | null> {
+/** What to expect of this habit next match, and how far the plain count overstates it. */
+function nextMatch(ev: Evidence): string {
+  const x = ev.next; if (!x) return '';
+  const fades = x.k / x.n - x.p >= 0.1;
+  return `<div class="nextline"><b>NEXT MATCH</b> ${x.p >= 0.35 ? `Expect ${esc(x.out)} about ${pct(x.p)} of the time.` : `No steady answer: even ${esc(x.out)}, the most common, only about ${pct(x.p)} of the time.`}${fades ? ` <small>The count alone says ${pct(x.k / x.n)} (${x.k} of ${x.n}), but counts like that have come out lower in the next match.</small>` : ''}</div>`;
+}
+
+/** test = the match-day test: no feedback, straight on to the next round. */
+export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: number, done: Result[], test = ''): Promise<Result | null> {
   return new Promise(resolve => {
     const d = session[idx], g = deck.games[d.game], ev = evidence(deck, d);
     const team = deck.team.name;
     const el = h(`<div class="screen drill">
       <div class="stage"><canvas></canvas>
-        <div class="hud"><div class="clock" id="clock">1:40</div><span class="tag" id="phase">BUY PHASE</span></div>
+        <div class="hud"><div class="clock" id="clock">1:40</div><span class="tag" id="phase">BUY PHASE</span>${test ? `<span class="tag">${esc(test)}</span>` : ''}</div>
         <div class="legend"><span><i style="background:${COLORS.them}"></i>${esc(team)}</span><span><i style="background:${COLORS.us}"></i>${esc(g.opp)}</span><span>✕ death</span><span>→ utility and aim</span>${d.type === 'aim' ? `<span>${esc(g.opp)} stay hidden until the reveal</span>` : d.type === 'site' ? `<span>Fog: ${esc(team)} show only when they use utility or fight, as in a real round</span>` : d.type === 'op' ? `<span>${esc(team)}'s defense stays hidden until the reveal</span>` : ''}</div>
       </div>
       <aside class="side">
-        <div class="progress">${session.map((_, i) => `<span class="${i < done.length ? (done[i].correct ? 'ok' : 'no') : i === idx ? 'cur' : ''}"></span>`).join('')}</div>
+        <div class="progress">${session.map((_, i) => `<span class="${i < done.length ? (test ? 'done' : done[i].correct ? 'ok' : 'no') : i === idx ? 'cur' : ''}"></span>`).join('')}</div>
         <div class="meta"><b>${esc(team)}</b> vs ${esc(g.opp)} · ${titleCase(deck.map)} · Round ${d.n}<br>
           ${d.side === 'atk' ? 'Attacking' : 'Defending'} · ${titleCase(d.econ)} buy (${esc(g.opp)}: ${d.oppEcon}) · ${esc(g.event)} · ${new Date(g.date).toLocaleDateString()}</div>
         <div id="panel"></div>
-        ${done.some(r => r.model != null) ? `<div class="vs">This session · you <b>${done.filter(r => r.model != null && r.correct).length}</b> · model <b>${done.filter(r => r.model).length}</b> of ${done.filter(r => r.model != null).length}</div>` : ''}
+        ${!test && done.some(r => r.model != null) ? `<div class="vs">This session · you <b>${done.filter(r => r.model != null && r.correct).length}</b> · model <b>${done.filter(r => r.model).length}</b> of ${done.filter(r => r.model != null).length}</div>` : ''}
       </aside></div>`);
     app.replaceChildren(el);
     const canvas = el.querySelector('canvas')!, panel = el.querySelector('#panel') as HTMLElement;
@@ -174,8 +182,10 @@ export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: nu
       const correct = s === d.answer.site;
       result = { drill: d, correct, pts: correct ? 100 : 0, ev, model: modelRight(d, mapData), secs: secs(), guess: s };
       panel.querySelectorAll<HTMLButtonElement>('[data-site]').forEach(b => { b.disabled = true; if (b.dataset.site === s) b.classList.add('pick'); });
-      phase = 'reveal';
+      reveal();
     };
+    /** Play on to the answer, or in a test move on without saying anything. */
+    const reveal = () => { if (test) { phase = 'done'; next(); } else phase = 'reveal'; };
     const secs = () => +((performance.now() - askedAt) / 1000).toFixed(1);
     canvas.onmousemove = (e: MouseEvent) => {
       if (phase !== 'ask' || d.type !== 'aim') return;
@@ -189,7 +199,7 @@ export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: nu
       if (d.type === 'aim') {
         const sc = scoreAim(angDiff(Math.atan2(y - d.answer.y, x - d.answer.x), d.answer.aim!));
         result = { drill: d, correct: sc.correct, pts: sc.pts, ev, model: modelRight(d, mapData), secs: secs() };
-        canvas.classList.remove('picking'); phase = 'reveal'; return;
+        canvas.classList.remove('picking'); reveal(); return;
       }
       const distM = Math.hypot(x - d.answer.x, y - d.answer.y) / 100;
       const same = mapData.callouts.length ? nearest(mapData.callouts, x, y).name === d.answer.region : false;
@@ -197,7 +207,7 @@ export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: nu
       result = { drill: d, correct: sc.correct, pts: sc.pts, ev, model: modelRight(d, mapData), secs: secs(),
         ...(d.type === 'next' ? { farGuess: Math.hypot(x - d.answer.fx!, y - d.answer.fy!) / 100, farTruth: Math.hypot(d.answer.x - d.answer.fx!, d.answer.y - d.answer.fy!) / 100 } : {}) };
       canvas.classList.remove('picking');
-      phase = 'reveal';
+      reveal();
     };
 
     const finish = () => {
@@ -220,11 +230,11 @@ export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: nu
           <div class="meta">Answer: <b>${esc(d.answer.region)}</b>${d.type === 'op' ? ` · ${d.answer.how === 'held' ? 'held there at' : d.answer.how === 'kill' ? 'got a kill at' : 'died there at'} ${fmtTime(100000 - d.answer.t)}` : d.type === 'next' ? (d.answer.region === d.answer.from ? ' · stayed around the same spot' : ` · moved ${Math.round(Math.hypot(d.answer.x - d.answer.fx!, d.answer.y - d.answer.fy!) / 100)} m`) : d.answer.t < 0 ? ' · set during the buy phase' : ''}</div>`;
       }
       const max = Math.max(...ev.bars.map(b => b.n), 1);
-      panel.innerHTML = (d.type === 'site' ? panel.innerHTML.replace(/<button class="ghost" id="replay">.*?<\/button>/, '') : '') + verdict + modelCard(d, r.model) + `
-        <div class="card"><div class="evid">${d.type === 'next' ? `THEIR PAST · ${ev.total} MOMENT${ev.total === 1 ? '' : 'S'}` : d.type === 'aim' ? `THEIR PAST · ${ev.total} FIGHT${ev.total === 1 ? '' : 'S'}` : `THE HABIT · ${ev.total} ROUNDS`}</div><div class="h">${esc(ev.headline)}</div>
+      panel.innerHTML = (d.type === 'site' ? panel.innerHTML.replace(/<button class="ghost" id="replay">.*?<\/button>/, '') : '') + verdict + `
+        <div class="card"><div class="evid">${d.type === 'next' ? `THEIR PAST · ${ev.total} MOMENT${ev.total === 1 ? '' : 'S'}` : d.type === 'aim' ? `THEIR PAST · ${ev.total} FIGHT${ev.total === 1 ? '' : 'S'}` : `THE HABIT · ${ev.total} ROUNDS`}</div><div class="h">${esc(ev.headline)}</div>${nextMatch(ev)}
           <div class="bars">${ev.bars.map(b => `<div class="bar ${b.hit ? 'hit' : ''}"><span>${esc(b.label)}</span><div class="track"><div class="fill" style="width:${(100 * b.n) / max}%"></div></div><span class="n">${b.n} / ${ev.total}</span></div>`).join('')}</div>
           ${ev.lines.map(l => `<div class="l">${esc(l)}</div>`).join('')}
-          <div class="l">${d.type === 'aim' ? 'Thin lines: earlier fights from there. Blue fan: the model. Green: this shot.' : d.type === 'next' ? 'Glow: where they were 10 s after being here before. Rings: the model.' : 'Glow on the map: where it happened in each of those rounds.'}</div></div>
+          <div class="l">${d.type === 'aim' ? 'Thin lines: earlier fights from there. Blue fan: the model. Green: this shot.' : d.type === 'next' ? 'Glow: where they were 10 s after being here before. Rings: the model.' : 'Glow on the map: where it happened in each of those rounds.'}</div></div>${modelCard(d, r.model)}
         <button class="cta" id="next">${idx + 1 < session.length ? 'NEXT DRILL' : 'SEE RESULTS'} (Enter)</button>`;
       (panel.querySelector('#next') as HTMLButtonElement).onclick = next;
     };

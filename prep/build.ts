@@ -1,5 +1,6 @@
 // Full prep: extract every VALORANT series (in parallel, cached), then build maps, habits and decks.
-// Usage: node prep/build.ts [--extract-only | --aggregate-only] [--jobs 6]
+// Usage: node prep/build.ts [--quick] [--extract-only | --aggregate-only] [--jobs 6]
+// --quick reads only the events Cloud9 played in: everything works, with fewer teams and a less experienced model.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
@@ -15,7 +16,8 @@ const DONE = path.join(GAMES, '.done-v3'); // bump when extract.ts changes what 
 
 async function extractAll() {
   mkdirSync(DONE, { recursive: true });
-  const series = parseCsv(readFileSync(path.join(DATA_DIR, 'val', 'series.csv'), 'utf8'));
+  let series = parseCsv(readFileSync(path.join(DATA_DIR, 'val', 'series.csv'), 'utf8'));
+  if (args.includes('--quick')) { const theirs = new Set(series.filter(s => s.teams.includes('Cloud9')).map(s => s.event)); series = series.filter(s => theirs.has(s.event)); }
   const todo = series.filter(s => !existsSync(path.join(DONE, s.series_id)) && existsSync(path.join(DATA_DIR, s.file)));
   console.log(`series: ${series.length}, to extract: ${todo.length}, jobs: ${jobs}`);
   let next = 0, ok = 0, fail = 0;

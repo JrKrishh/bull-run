@@ -107,6 +107,32 @@ export function utilityToward(r: Round, atk: number[], cs: Callout[], t: number)
   return out;
 }
 
+/** The early look of an attack: which area most of its utility went toward, if any. */
+export function lookOf(util: { sup: string }[]): string {
+  if (!util.length) return 'no utility yet';
+  const n = new Map<string, number>();
+  for (const u of util) if (u.sup !== 'Attacker Side') n.set(u.sup, (n.get(u.sup) ?? 0) + 1);
+  const top = [...n].sort((a, b) => b[1] - a[1])[0];
+  return top && top[1] >= 2 && top[1] / util.length >= 0.6 ? `utility toward ${top[0]}` : 'utility split';
+}
+
+/** Where an Operator player takes the first fight (in the first 45 s), or where they stand at 0:20 if there is none. */
+export function opFight(r: Round, holder: number): { x: number; y: number; t: number; how: 'kill' | 'death' | 'held' } | null {
+  const k = r.kills.find(q => (q.k === holder || q.v === holder) && q.t <= 45000);
+  if (k) return k.k === holder ? { x: k.kx, y: k.ky, t: k.t, how: 'kill' } : { x: k.vx, y: k.vy, t: k.t, how: 'death' };
+  const at = posAt(r, holder, 20000);
+  return at ? { x: at[0], y: at[1], t: 20000, how: 'held' } : null;
+}
+
+/** A sentinel's first placement of each ability, set before or just after the barriers drop. */
+export function traps(r: Round, def: number[]): Round['casts'] {
+  const seen = new Set<string>();
+  return r.casts.filter(c => {
+    if (!def.includes(c.s) || !PLACEABLE.has(c.ab) || c.t > 15000 || c.q === 'missing_both' || c.q === 'grid-only') return false;
+    const k = `${c.s}:${c.ab}`; if (seen.has(k)) return false; seen.add(k); return true;
+  });
+}
+
 // Where placed utility ends up. GRID gives where the caster stood and aimed, not where it landed, so follow the
 // aim: stop at the first wall (edge of where anyone has stood), where an aim pointing down meets the floor
 // from eye height, or at the ability's reach, whichever is nearest.

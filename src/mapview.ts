@@ -187,6 +187,13 @@ export class MapView {
     c.beginPath(); c.moveTo(sx - size, sy - size); c.lineTo(sx + size, sy + size); c.moveTo(sx + size, sy - size); c.lineTo(sx - size, sy + size); c.stroke();
   }
 
+  /** A numbered marker; `stack` moves it aside when others share the spot. */
+  badge(x: number, y: number, text: string, color: string, lit: boolean, stack = 0) {
+    const c = this.ctx, [sx0, sy] = this.toScreen(x, y), sx = sx0 + stack * 24, r = lit ? 15 : 11;
+    c.beginPath(); c.arc(sx, sy, r, 0, Math.PI * 2); c.fillStyle = color; c.fill(); c.lineWidth = lit ? 3 : 2; c.strokeStyle = lit ? '#fff' : 'rgba(0,0,0,0.6)'; c.stroke();
+    c.fillStyle = '#0b1016'; c.font = `700 ${lit ? 15 : 12}px Bahnschrift, "Segoe UI", sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(text, sx, sy + 1);
+  }
+
   pin(x: number, y: number, color: string, text?: string) {
     const c = this.ctx, [sx, sy] = this.toScreen(x, y);
     c.strokeStyle = color; c.lineWidth = 3; c.beginPath(); c.arc(sx, sy, 13, 0, Math.PI * 2); c.stroke();

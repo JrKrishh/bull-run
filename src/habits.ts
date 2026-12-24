@@ -1,5 +1,5 @@
 // The evidence behind each drill: what this team usually does in the same spot, counted over the deck.
-import { ABILITY_NAMES, angDiff, titleCase, type Deck, type Drill } from './data.ts';
+import { ABILITY_NAMES, angDiff, titleCase, type Deck, type Drill, type Expect, type Habit } from './data.ts';
 
 export interface Evidence {
   key: string;                       // habit id used for spaced repetition
@@ -9,7 +9,25 @@ export interface Evidence {
   bars: { label: string; n: number; hit: boolean }[];
   total: number;
   points: { x: number; y: number }[]; // every round behind the habit, for the heat overlay
+  next?: Expect | null;              // what to expect next match
 }
+
+/** A habit in one sentence, without numbers. */
+export function habitText(h: Habit): string {
+  if (h.kind === 'look') return `${lookPhrase(h.what)}, they go ${h.out}`;
+  if (h.kind === 'buy') return `On ${h.what === 'pistol' ? 'pistol rounds' : `${h.what} buys`}, they go ${h.out}`;
+  if (h.kind === 'op') return `${h.who} takes the first Operator fight at ${h.out}`;
+  if (h.kind === 'start') return `${h.who} (${titleCase(h.what)}) starts the defense at ${h.out}`;
+  return `${h.who} sets the ${abilityName(h.what)} at ${h.out}`;
+}
+/** What to plan around, what this team does clearly more than others, and what only looks strong. The rest is not worth a line. */
+export function sortHabits(hs: Habit[]) {
+  const by = [...hs].sort((a, b) => b.p - a.p), bank = by.filter(h => h.p >= 0.6), own = by.filter(h => h.p < 0.6 && h.p >= 0.35 && h.p - h.usual >= 0.12);
+  return { bank, own, fades: by.filter(h => !own.includes(h) && h.p < 0.55 && h.k / h.n >= 0.65).sort((a, b) => b.k / b.n - b.p - (a.k / a.n - a.p)) };
+}
+/** The part of a deck players practise on: everything but the latest games, which the match-day test needs unseen. */
+export const practiceDeck = (deck: Deck): Deck => ({ ...deck, drills: deck.drills.filter(d => d.game >= deck.held), habits: deck.habits.map(h => (deck.held && h.before ? { ...h, ...h.before } : h)) });
+const expected = (deck: Deck, kind: Habit['kind'], what: string, who?: string) => deck.habits.find(h => h.kind === kind && h.what === what && h.who === who) ?? null;
 
 const lookPhrase = (look: string) =>
   look === 'no utility yet' ? 'With no utility used by this point' : look === 'utility split' ? 'With their early utility split across the map' : `With most early utility going ${look.replace('utility ', '')}`;
@@ -36,7 +54,7 @@ export function evidence(deck: Deck, d: Drill): Evidence {
     const basis = same.length >= 3 ? same : all;
     const label = `${lookPhrase(d.look!)}: ${count(basis, x => x.answer.site!).map(([s2, n]) => `${s2} ${n}`).join(', ')} of ${basis.length} rounds`;
     return {
-      key: `site:${d.look}`, label, headline, bars, total: basis.length,
+      key: `site:${d.look}`, label, headline, bars, total: basis.length, next: expected(deck, 'look', d.look!),
       lines: [
         `All planted attack rounds: ${count(all, x => x.answer.site!).map(([s, n]) => `${s} ${n}`).join(' · ')} (n = ${all.length})`,
         `${titleCase(d.econ)} rounds: ${count(econ, x => x.answer.site!).map(([s, n]) => `${s} ${n}`).join(' · ')} (n = ${econ.length})`,
@@ -56,7 +74,7 @@ export function evidence(deck: Deck, d: Drill): Evidence {
       key: `op:${who}:${region}`, label: `${who}'s first Operator fight at ${region}: ${k} of ${mine.length} rounds`,
       headline: `${who} (${titleCase(d.players[d.holder!].agent)}) took the first Operator fight from ${region} in ${k} of ${mine.length} rounds.`,
       bars: count(mine, x => x.answer.region).slice(0, 5).map(([label, n]) => ({ label, n, hit: label === region })),
-      total: mine.length,
+      total: mine.length, next: deck.habits.find(h => h.kind === 'op' && h.who === who) ?? null,
       lines: [
         `First fight before 0:20 in ${early} of ${mine.length} rounds (${pct(early, mine.length)}%), after 0:20 in ${mine.length - early}.`,
         `Who holds ${team}'s Operator on defense: ${holders.map(([n, c]) => `${n} ${c}`).join(' · ')} (n = ${all.length})`,
@@ -89,7 +107,7 @@ export function evidence(deck: Deck, d: Drill): Evidence {
     key: `trap:${who}:${d.ability}:${region}`, label: `${who}'s ${ab} at ${region}: ${k} of ${mine.length} defense rounds`,
     headline: `${who}'s ${ab} goes at ${region} in ${k} of ${mine.length} defense rounds.`,
     bars: count(mine, x => x.answer.region).slice(0, 5).map(([label, n]) => ({ label, n, hit: label === region })),
-    total: mine.length,
+    total: mine.length, next: expected(deck, 'trap', d.ability!, who),
     lines: [`Set ${mine.filter(x => x.answer.t < 0).length} of ${mine.length} times during the buy phase.`],
     points: mine.map(x => ({ x: x.answer.x, y: x.answer.y })),
   };

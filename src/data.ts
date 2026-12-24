@@ -27,14 +27,22 @@ export interface Drill {
   shots?: { t: number; s: number; x: number; y: number }[];
   snaps: (number | null)[][]; casts: Cast[]; kills: Kill[];
 }
+/** What to expect from a habit: `k` of `n` rounds so far, `p` next match, `usual` for any team in the same spot. */
+export interface Expect { out: string; k: number; n: number; maps: number; p: number; usual: number }
+export interface Habit extends Expect {
+  kind: 'look' | 'buy' | 'op' | 'start' | 'trap'; who?: string; what: string; x: number; y: number;
+  before: Expect | null; then: { hit: number; of: number } | null;   // what was expected before their latest `held` games, and what they did
+}
 export interface Deck {
   team: { id: string; name: string }; map: string; rounds: { atk: number; def: number };
   games: { seriesId: string; gameNumber: number; date: string; event: string; opp: string; patch: string }[];
   drills: Drill[];
+  held: number;                          // the latest games (index 0..held-1) are kept out of practice, for the match-day test
+  habits: Habit[];
 }
 export interface TeamEntry {
   id: string; name: string; events: string[]; games: number;
-  maps: Record<string, { games: number; used: number; site: number; op: number; trap: number; next: number; aim: number; last: string }>;
+  maps: Record<string, { games: number; used: number; held: number; site: number; op: number; trap: number; next: number; aim: number; last: string }>;
 }
 export interface Index { built: string; maps: string[]; teams: TeamEntry[] }
 
@@ -58,6 +66,13 @@ export interface TeamFile {
   plans: { n: number; econ: string; plan: string; site: string | null; win: boolean }[]; setups: { n: number; econ: string; setup: string; win: boolean }[];
 }
 export const loadTeamFile = (teamId: string, map: string) => get<TeamFile>(`/local-data/profiles/${teamId}__${map}.json`);
+export interface Reliability { from: number; claims: number; rounds: number; said: number; was: number }
+export interface Over { claims: number; rounds: number; said: number; was: number }
+export interface ForecastFile {
+  habits: Record<Habit['kind'] | 'all', { raw: Reliability[]; ours: Reliability[]; rawOver70: Over; oursOver70: Over }>;
+  counters: { hits: number; base: number; factors: { name: string; early: number; late: number; verdict: 'holds' | 'unproven' | 'nothing' }[]; firstKill: { def: number; atk: number } } | null;
+}
+export const loadForecast = () => get<ForecastFile>('/local-data/forecast.json');
 export const loadModel = () => get<any>('/local-data/model.json');
 export const loadDeck = (teamId: string, map: string) => get<Deck>(`/local-data/decks/${teamId}__${map}.json`);
 

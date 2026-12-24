@@ -6,7 +6,9 @@ import { missChance, type Read } from './tendencies.ts';
 
 export interface Profile { id: string; name: string; role: string }
 export interface HabitStat { box: number; seen: number; right: number; last: number }
-interface Store { profiles: Profile[]; current: string | null; progress: Record<string, Record<string, Record<string, HabitStat>>>; reads?: Record<string, Read[]> }
+interface Store { profiles: Profile[]; current: string | null; progress: Record<string, Record<string, Record<string, HabitStat>>>; reads?: Record<string, Read[]>; tests?: Record<string, Record<string, TestResult[]>> }
+/** One sitting of the match-day test: the score, and the model's on the rounds it also read. */
+export interface TestResult { at: number; right: number; of: number; model: number; modelOf: number }
 
 const KEY = 'read-the-round.v1';
 const load = (): Store => { try { return JSON.parse(localStorage.getItem(KEY) ?? '') as Store; } catch { return { profiles: [], current: null, progress: {} }; } };
@@ -21,10 +23,15 @@ export function addProfile(name: string, role: string) {
   store.profiles.push(p); store.current = p.id; save(); return p;
 }
 export function setCurrent(id: string) { store.current = id; save(); }
-export function removeProfile(id: string) { store.profiles = store.profiles.filter(p => p.id !== id); delete store.progress[id]; delete store.reads?.[id]; if (store.current === id) store.current = store.profiles[0]?.id ?? null; save(); }
+export function removeProfile(id: string) { store.profiles = store.profiles.filter(p => p.id !== id); delete store.progress[id]; delete store.reads?.[id]; delete store.tests?.[id]; if (store.current === id) store.current = store.profiles[0]?.id ?? null; save(); }
 
 export const reads = (id: string): Read[] => store.reads?.[id] ?? [];
 export function addRead(id: string, r: Read) { const all = (store.reads ??= {}), l = (all[id] ??= []); l.push(r); if (l.length > 2000) l.shift(); save(); }
+
+// A test belongs to the matches it was made from: when newer matches arrive, a new one starts.
+const testKey = (deck: Deck) => `${deckKey(deck)}@${deck.games[0]?.date}`;
+export const tests = (id: string, deck: Deck): TestResult[] => store.tests?.[id]?.[testKey(deck)] ?? [];
+export function addTest(id: string, deck: Deck, t: TestResult) { const all = (store.tests ??= {}), mine = (all[id] ??= {}); (mine[testKey(deck)] ??= []).push(t); save(); }
 
 export const deckKey = (deck: Deck) => `${deck.team.id}__${deck.map}`;
 export function stats(profileId: string, deck: Deck): Record<string, HabitStat> { return store.progress[profileId]?.[deckKey(deck)] ?? {}; }
@@ -48,16 +55,16 @@ export function buildSession(deck: Deck, profileId: string, types: DrillType[], 
   const st = stats(profileId, deck), past = reads(profileId);
   const pool = deck.drills.filter(d => types.includes(d.type));
   const scored = pool.map(d => {
-    const h = st[evidence(deck, d).key];
+    const key = evidence(deck, d).key, h = st[key];
     const box = h?.box ?? 0, age = h ? (Date.now() - h.last) / 3.6e6 : 999;
-    return { d, s: box * 10 - Math.min(age, 48) / 8 + Math.random() * 6 - 12 * missChance(past, d) };
+    return { d, key, s: box * 10 - Math.min(age, 48) / 8 + Math.random() * 6 - 12 * missChance(past, d) };
   }).sort((a, b) => a.s - b.s);
-  // An even share of every chosen type first, then the best of the rest, in a random order.
-  const out: Drill[] = [], used = new Set<string>(), perType = new Map<string, number>(), kinds = new Set(pool.map(d => d.type)).size;
-  for (const cap of [Math.floor(size / Math.max(1, kinds)), size]) for (const { d } of scored) {
+  // An even share of every chosen type first and no habit more than three times, then the best of the rest, in a random order.
+  const out: Drill[] = [], used = new Set<string>(), perType = new Map<string, number>(), perHabit = new Map<string, number>(), kinds = new Set(pool.map(d => d.type)).size;
+  for (const [cap, same] of [[Math.floor(size / Math.max(1, kinds)), 3], [size, 3], [size, size]]) for (const { d, key } of scored) {
     const id = `${d.game}:${d.n}`;
-    if (out.length >= size || used.has(id) || (perType.get(d.type) ?? 0) >= cap) continue;
-    used.add(id); perType.set(d.type, (perType.get(d.type) ?? 0) + 1); out.push(d);
+    if (out.length >= size || used.has(id) || (perType.get(d.type) ?? 0) >= cap || (perHabit.get(key) ?? 0) >= same) continue;
+    used.add(id); perType.set(d.type, (perType.get(d.type) ?? 0) + 1); perHabit.set(key, (perHabit.get(key) ?? 0) + 1); out.push(d);
   }
   return out.map(d => ({ d, r: Math.random() })).sort((a, b) => a.r - b.r).map(x => x.d);
 }

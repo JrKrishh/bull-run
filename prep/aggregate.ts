@@ -6,8 +6,10 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Game } from './extract.ts';
-import { predict } from './predict.ts';
-import { CELL, PLACEABLE, econ, landing, loadCallouts, nearest, posAt, sitePause, sitesOf, transforms, trim, utilityToward } from './round.ts';
+import { counters, hits } from './counter.ts';
+import { forecast, heldGames, type Habit } from './forecast.ts';
+import { listGames, predict } from './predict.ts';
+import { CELL, econ, landing, loadCallouts, lookOf, nearest, opFight, sitePause, sitesOf, transforms, traps, trim, utilityToward } from './round.ts';
 
 const MAX_GAMES_PER_DECK = 16, MAX_MOMENTS = 60; // per deck, for each of the movement and aim drills
 
@@ -18,7 +20,7 @@ export async function aggregate(out: string) {
   const callouts = loadCallouts(out);
   const rasters = new Map<string, { b: any; w: number; h: number; c: Uint32Array }>();
   const byTeamMap = new Map<string, { file: string; date: string }[]>();
-  const teamNames = new Map<string, { name: string; date: string; events: Set<string> }>();
+  const teamNames = new Map<string, { name: string; date: string; events: Set<string>; players: Map<string, string> }>();
 
   // Pass 1: rasters and the list of games per team per map.
   for (const f of files) {
@@ -45,7 +47,7 @@ export async function aggregate(out: string) {
       if (!byTeamMap.has(k)) byTeamMap.set(k, []);
       byTeamMap.get(k)!.push({ file: f, date: g.startedAt });
       const tn = teamNames.get(t.id);
-      if (!tn || g.startedAt > tn.date) teamNames.set(t.id, { name: t.name, date: g.startedAt, events: tn?.events ?? new Set() });
+      if (!tn || g.startedAt > tn.date) teamNames.set(t.id, { name: t.name, date: g.startedAt, events: tn?.events ?? new Set(), players: new Map(g.players.filter(p => p.team === t.id).map(p => [p.id, p.name])) });
       teamNames.get(t.id)!.events.add(g.event);
     }
   }
@@ -77,6 +79,14 @@ export async function aggregate(out: string) {
 
   // Predictions made from earlier matches only (also writes profiles/ and model.json).
   const pred = await predict(out);
+  // What each habit is worth next match, and what went with stopping hits. Both checked on later matches.
+  const games = listGames(out), next = forecast(games, callouts, rasters);
+  writeFileSync(path.join(out, 'forecast.json'), JSON.stringify({ habits: next.metrics, counters: counters(hits(games, callouts)) }));
+  /** Only today's roster: a habit of a player who left says nothing about the next match. */
+  const named = (teamId: string, h: Habit) => {
+    const { id, ...rest } = h; if (h.kind === 'look' || h.kind === 'buy') return [{ ...rest, what: id }];
+    const [pid, what] = id.split('|'), who = teamNames.get(teamId)?.players.get(pid); return who ? [{ ...rest, who, what }] : [];
+  };
 
   // Pass 2: decks.
   const decksDir = path.join(out, 'decks'); mkdirSync(decksDir, { recursive: true });
@@ -91,7 +101,8 @@ export async function aggregate(out: string) {
     const sites = sitesOf(cs);
     list.sort((a, b) => b.date.localeCompare(a.date));
     const use = list.slice(0, MAX_GAMES_PER_DECK);
-    const deck: any = { team: { id: teamId, name: teamNames.get(teamId)?.name }, map, games: [], drills: [], rounds: { atk: 0, def: 0 } };
+    const deck: any = { team: { id: teamId, name: teamNames.get(teamId)?.name }, map, games: [], drills: [], rounds: { atk: 0, def: 0 },
+      held: heldGames(use.length), habits: (next.habits.get(key) ?? []).flatMap(h => named(teamId, h)) };
     const moments = pred.moments.get(key) ?? [], pick = new Set<object>();
     for (const type of ['next', 'aim']) moments.filter(m => m.type === type && m.model).reverse().filter((_, i, a) => i % Math.max(1, Math.floor(a.length / MAX_MOMENTS)) === 0).slice(0, MAX_MOMENTS).forEach(m => pick.add(m));
     for (const { file } of use) {
@@ -113,10 +124,7 @@ export async function aggregate(out: string) {
           const freeze = sitePause(r, mine, site);
           if (freeze < r.plant.t) {
             // What a defender could have seen by the pause: where the attackers' utility went (positions stay hidden).
-            const regions = new Map<string, number>(), util = utilityToward(r, mine, cs, freeze), used = util.length;
-            for (const u of util) if (u.sup !== 'Attacker Side') regions.set(u.sup, (regions.get(u.sup) ?? 0) + 1);
-            const top = [...regions].sort((a, b) => b[1] - a[1])[0];
-            const look = !used ? 'no utility yet' : top && top[1] >= 2 && top[1] / used >= 0.6 ? `utility toward ${top[0]}` : 'utility split';
+            const look = lookOf(utilityToward(r, mine, cs, freeze));
             const id = `${g.seriesId}-${g.gameNumber}:${r.n}`;
             deck.drills.push({ ...base, type: 'site', freeze, look, model: pred.site.get(id) ?? null, plan: pred.plan.get(id), answer: { site: site.sup, t: r.plant.t, x: r.plant.x, y: r.plant.y, region: site.name }, ...trim(r, -30000, r.plant.t + 4000) });
           }
@@ -126,19 +134,11 @@ export async function aggregate(out: string) {
           // Operator: whoever bought it (GRID logs no gun pickups; about 7% of Operator kills come from picked-up ones).
           const holder = mine.find(s => r.gun[s] === 'operator');
           if (holder !== undefined) {
-            const duel = r.kills.find(k => (k.k === holder || k.v === holder) && k.t <= 45000);
-            const held = duel ? null : posAt(r, holder, 20000);
-            if (duel || held) {
-              const how = duel ? (duel.k === holder ? 'kill' : 'death') : 'held', at = duel ? duel.t : 20000;
-              const [ax, ay] = duel ? (duel.k === holder ? [duel.kx, duel.ky] : [duel.vx, duel.vy]) : held!;
-              deck.drills.push({ ...base, type: 'op', freeze: 1500, holder, answer: { x: ax, y: ay, t: at, how, region: cs.length ? nearest(cs, ax, ay).name : '' }, ...trim(r, -30000, at + 3000) });
-            }
+            const f = opFight(r, holder);
+            if (f) deck.drills.push({ ...base, type: 'op', freeze: 1500, holder, answer: { x: f.x, y: f.y, t: f.t, how: f.how, region: cs.length ? nearest(cs, f.x, f.y).name : '' }, ...trim(r, -30000, f.t + 3000) });
           }
           // Placeable sentinel utility set before or just after the barriers drop.
-          const seen = new Set<string>();
-          for (const c of r.casts) {
-            if (!mine.includes(c.s) || !PLACEABLE.has(c.ab) || c.t > 15000 || c.q === 'missing_both' || c.q === 'grid-only') continue;
-            const k = `${c.s}:${c.ab}`; if (seen.has(k)) continue; seen.add(k);
+          for (const c of traps(r, mine)) {
             const [lx, ly] = landing(rasters.get(map), c);
             deck.drills.push({ ...base, type: 'trap', freeze: Math.min(-28000, c.t - 3000), holder: c.s, ability: c.ab, answer: { x: Math.round(lx), y: Math.round(ly), t: c.t, region: cs.length ? nearest(cs, lx, ly).name : '' }, ...trim(r, Math.min(-30000, c.t - 5000), Math.max(c.t + 3000, 6000)) });
           }
@@ -146,9 +146,9 @@ export async function aggregate(out: string) {
       }
     }
     writeFileSync(path.join(decksDir, `${teamId}__${map}.json`), JSON.stringify(deck));
-    const count = (t: string) => deck.drills.filter((d: any) => d.type === t).length;
+    const count = (t: string) => deck.drills.filter((d: any) => d.type === t && d.game >= deck.held).length;   // for practice
     if (!teamMaps.has(teamId)) teamMaps.set(teamId, {});
-    teamMaps.get(teamId)[map] = { games: list.length, used: use.length, site: count('site'), op: count('op'), trap: count('trap'), next: count('next'), aim: count('aim'), last: list[0].date };
+    teamMaps.get(teamId)[map] = { games: list.length, used: use.length, held: deck.held, site: count('site'), op: count('op'), trap: count('trap'), next: count('next'), aim: count('aim'), last: list[0].date };
   }
 
   for (const [id, maps] of teamMaps) {

@@ -136,8 +136,14 @@ describe('a session', () => {
   it('has an even share of every chosen type and never the same round twice', () => {
     const types: DrillType[] = ['site', 'next', 'aim', 'op', 'trap'], players = Array.from({ length: 10 }, (_, i) => ({ name: `p${i}`, agent: 'jett', us: i < 5 }));
     const drills = types.flatMap((type, k) => Array.from({ length: k ? 40 : 6 }, (_, i) => ({ type, game: k, n: i + 1, side: 'atk', econ: 'full', players, holder: 1, look: 'utility split', ability: 'turret', answer: { site: 'A', t: 0, x: 0, y: 0, region: 'A Site', from: 'A Main', aim: 0 }, snaps: [], casts: [], kills: [] })));
-    const s = buildSession({ team: { id: 't', name: 'T' }, map: 'm', rounds: { atk: 0, def: 0 }, games: [], drills } as unknown as Deck, 'nobody', types);
+    const s = buildSession({ team: { id: 't', name: 'T' }, map: 'm', rounds: { atk: 0, def: 0 }, games: [], drills, held: 0, habits: [] } as unknown as Deck, 'nobody', types);
     expect(s).toHaveLength(10); expect(new Set(s.map(d => `${d.game}:${d.n}`)).size).toBe(10);
     for (const t of types) expect(s.filter(d => d.type === t)).toHaveLength(2);
+  });
+  it('does not spend itself on one habit', () => {
+    const players = [{ name: 'p', agent: 'jett', us: true }], looks = ['utility split', 'utility toward A', 'utility toward B', 'no utility yet'];
+    const drills = Array.from({ length: 80 }, (_, i) => ({ type: 'site', game: 0, n: i, side: 'atk', econ: 'full', players, look: looks[i % 4], answer: { site: 'A', t: 0, x: 0, y: 0, region: 'A Site' }, snaps: [], casts: [], kills: [] }));
+    const s = buildSession({ team: { id: 't', name: 'T' }, map: 'm', games: [], drills, held: 0, habits: [] } as unknown as Deck, 'nobody', ['site']);
+    expect(s).toHaveLength(10); for (const l of looks) expect(s.filter(d => d.look === l).length).toBeLessThanOrEqual(3);
   });
 });

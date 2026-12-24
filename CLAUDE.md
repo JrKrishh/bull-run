@@ -21,14 +21,18 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - `prep/round.ts` — shared round helpers (callouts, positions, pauses, landing estimate).
 - `prep/model.ts` / `prep/predict.ts` / `prep/strategy.ts` — online models, run in date order, predict first and learn
   after the match; writes `profiles/` and `model.json`, and hands site reads + where-next/aim drills to aggregate.
+- `prep/forecast.ts` — what a habit is worth next match (`habits` in each deck; checked in `forecast.json`).
+- `prep/counter.ts` — what the defence had in place when it stopped a hit (logistic regression, early and later matches).
 - `prep/build.ts` — parallel cached extraction (`local-data/games/.done-v3/`, bump on format change) then aggregate (~6 min).
-  `--aggregate-only`.
+  `--aggregate-only`, `--quick` (Cloud9's events only).
 - `src/` — Vite + TypeScript app, no framework. `mapview.ts` draws the map, `replay.ts` interpolates
   positions, `habits.ts` counts the evidence, `srs.ts` profiles + Leitner boxes (localStorage), `drill.ts` one drill,
+  `card.ts` the match card, `matchday.ts` the before/after test (the deck's latest `held` games are never in practice),
   `players.ts` player files, `reads.ts` + `tendencies.ts` the user's own reads and the model table, `main.ts` the rest.
 
 ## Rules learned on 24 Dec
 - Never let a prediction see its own match (test: `no peeking`). Tune only on the 40-70% stretch, never on the last 30%.
+- Never print a past rate as if it will hold: 82% habits came true 69% of the time in the next match. Show `Habit.p`.
 - A player's own history adds ~0 to 10-second movement, aim and gun-fight predictions. Do not claim otherwise in text.
 - Players are "they" in every text: this data is largely Game Changers.
 - Buy phases are longer than 30 s in rounds 1 and 13, overtime and after timeouts: times before the barriers drop are
