@@ -181,6 +181,11 @@ export class MapView {
     c.font = '700 11px Bahnschrift, "Segoe UI", sans-serif'; c.fillStyle = color; c.textAlign = 'center'; c.fillText(`${name} ${Math.round(p * 100)}%`, sx, sy - r - 7);
   }
 
+  /** An empty ring: somebody was put or seen here, but is not a player on the map now. */
+  ghost(x: number, y: number, color = '#ffffff') {
+    const c = this.ctx, [sx, sy] = this.toScreen(x, y); c.globalAlpha = 0.8; c.strokeStyle = color; c.lineWidth = 2; c.setLineDash([4, 4]); c.beginPath(); c.arc(sx, sy, 15, 0, Math.PI * 2); c.stroke(); c.setLineDash([]); c.globalAlpha = 1;
+  }
+
   /** Small text at a screen position. */
   note(sx: number, sy: number, text: string, color: string, alpha = 1) {
     const c = this.ctx; c.globalAlpha = alpha; c.font = '600 10px Bahnschrift, "Segoe UI", sans-serif'; c.fillStyle = color; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(text, sx, sy); c.globalAlpha = 1;
@@ -206,14 +211,14 @@ export class MapView {
     if (text) { c.font = '700 12px Bahnschrift, "Segoe UI", sans-serif'; c.fillStyle = color; c.textAlign = 'left'; c.fillText(text, sx + 17, sy - 12); }
   }
 
-  /** Soft heat blobs for a set of points (the evidence behind a habit). */
-  heat(points: { x: number; y: number }[], color: string, radiusM = 3.5) {
+  /** Soft heat blobs for a set of points (the evidence behind a habit). a: how strong, up to 1. */
+  heat(points: { x: number; y: number; a?: number }[], color: string, radiusM = 3.5) {
     const c = this.ctx, r = radiusM * this.pxPerM;
     c.save(); c.globalCompositeOperation = 'lighter';
     for (const p of points) {
       const [sx, sy] = this.toScreen(p.x, p.y);
       const g = c.createRadialGradient(sx, sy, 0, sx, sy, r);
-      g.addColorStop(0, color + '66'); g.addColorStop(1, color + '00');
+      g.addColorStop(0, color + Math.round(102 * (p.a ?? 1)).toString(16).padStart(2, '0')); g.addColorStop(1, color + '00');
       c.fillStyle = g; c.beginPath(); c.arc(sx, sy, r, 0, Math.PI * 2); c.fill();
     }
     c.restore();

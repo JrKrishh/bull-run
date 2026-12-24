@@ -12,7 +12,8 @@ Pick your team, the opponent and the map. You get a plan in four parts: when the
 6. **One click to the proof.** Each call is drawn on the map, and "Watch 12 rounds" replays the real rounds behind it, seen from above on a map drawn only from where pros have stood (no Riot artwork).
 7. **Your own rounds.** The same plays, held against your team's last games on the map: how often you did each one, how often every team does, and the rounds you lost without it, ready to watch.
 8. **A timeout card.** Tick what the opponent did in each full-buy round, and it says what today changes in the plan and what it does not. It prints as one page with the calls, because players may not use devices in a match and coaches may read from paper. Or replay any of their real matches round by round and watch the card change its mind.
-9. **Ask it.** "What if they get the Operator?" shows the matching evidence at once. The AI's answer follows, from the same evidence and through the same checker (4 to 10 s with a 4-billion-parameter model on a laptop); one that still fails after a rewrite is not shown.
+9. **Where are they?** Put down the opponents you can see, set the clock, and the app finds the earlier rounds that looked like that: where the others were, which site was hit and how soon, and the rounds themselves to watch. Any round you are watching can be stopped and searched the same way, and a real moment can show where everybody really was.
+10. **Ask it.** "What if they get the Operator?" shows the matching evidence at once. The AI's answer follows, from the same evidence and through the same checker (4 to 10 s with a 4-billion-parameter model on a laptop); one that still fails after a rewrite is not shown.
 
 No model installed? The plan still works: the same evidence written out in plain words, and questions find the evidence without AI.
 
@@ -149,6 +150,22 @@ So the rules on the card, chosen on the 40–70% stretch: for traps the plan cou
 | Stop expecting it | 37 | 55% | 44% | 49%: too few rounds, so the card may not say it |
 
 Two more things we checked. **The pause itself wins nothing we can measure:** the team that lost the last round wins the next one no more often after a timeout (+0.6 ±0.9 points earlier, −0.2 ±1.4 later, 4,777 timeouts found from the clock; the data does not say who called them). **Map win records do not last:** teams that had won 24 points more often on a map than overall won 4 points less often than overall there afterwards (105 cases, ±5), so the app shows no "best maps". Maps that get played are the ones neither team banned, which hides part of any real difference.
+
+## Rounds like this one
+
+Coaches and analysts asked for the [ggViz paper](https://arxiv.org/pdf/2107.06495) (Counter-Strike) said finding the relevant situations is the hardest part of going through matches. So `prep/moments.ts` keeps where everybody stood every two seconds up to the plant, and `src/moments.ts` searches a whole map's rounds in the browser in about 30 ms: same time (within 6 s), as many of them alive, somebody close to every place you marked.
+
+Then we hid players and asked it to find them. One to three players nearest to the fight are shown, the rest are hidden, and only earlier matches are searched. Latest 30% of matches on each map:
+
+| | Usual | "Close by" / nearest site | Search |
+|---|---|---|---|
+| Hidden attackers in the top three places (4,518) | 40% | 50% | **60%** |
+| Site they hit, from the attackers seen (1,549) | 49% | 72% | **75%** |
+| Hidden defenders in the top three places (4,634) | 34% | 21% | 40% |
+
+It promised 56% for the first line and 76% for the second, so its percentages can be read as they are. For defenders it is only a hint, and the app says so; from defenders alone it guessed the site worse than "the nearest one" (61% against 65%), so the app does not show that. An opponent has rarely stood in exactly the same places before, so most rounds it finds are other teams'. Their own count double and are shown first.
+
+Tried and dropped: walking distance around walls instead of straight lines (no better), and a team's own earlier pistol rounds as a guide to its next pistol (no better than the map's usual).
 
 ## How good are the predictions?
 

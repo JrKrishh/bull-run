@@ -1,4 +1,5 @@
 // Shapes of the files prep/ writes into local-data/, and their loaders.
+import type { Moments } from './moments.ts';
 export interface Callout { name: string; sup: string; x: number; y: number }
 export interface MapView { xMul: number; yMul: number; xAdd: number; yAdd: number }
 export interface MapData {
@@ -88,6 +89,7 @@ export interface ForecastFile {
   routes: Record<string, Record<string, { out: string; p: number }[]>>;
   advice: { plays: Play[]; follow: Follow[] } | null;
   today: { kinds: Record<'trap' | 'op' | 'opAtk' | 'site' | 'fake' | 'split' | 'lurk' | 'first' | 'opSpot', Trust>; pause: Record<'early' | 'late', { points: number; se: number }> & { n: number } };
+  finder: Record<'atk' | 'def', Record<'others' | 'site', { usual: number; near: number; search: number; said: number; n: number }>> | null;   // how often "Where are they?" was right, against two simple guesses (prep/moments.ts)
 }
 /** How far today's rounds may be trusted over the plan (prep/today.ts). rule: how it does that (src/today.ts); null: today says nothing. */
 export interface Trust {
@@ -97,6 +99,12 @@ export interface Trust {
 export const loadForecast = () => get<ForecastFile>('/local-data/forecast.json');
 export const loadModel = () => get<any>('/local-data/model.json');
 export const loadDeck = (teamId: string, map: string) => get<Deck>(`/local-data/decks/${teamId}__${map}.json`);
+
+const pos = new Map<string, Promise<Moments>>();
+export const loadMoments = (map: string) => {
+  if (!pos.has(map)) pos.set(map, Promise.all([get<Omit<Moments, 'at'>>(`/local-data/moments/${map}.json`), fetch(`/local-data/moments/${map}.bin`).then(r => r.arrayBuffer())]).then(([m, b]) => ({ ...m, at: new Uint8Array(b) })));
+  return pos.get(map)!;
+};
 
 /** A whole game, as extracted: for watching the rounds behind a habit. */
 export interface GameFile { players: { name: string; agent: string; team: string }[]; rounds: { n: number; atk: string; len: number; snaps: (number | null)[][]; casts: Cast[]; kills: Kill[]; plant: { t: number; x: number; y: number } | null }[] }

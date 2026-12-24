@@ -2,6 +2,7 @@
 import { loadDeck, loadIndex, loadMap, titleCase, type Deck, type DrillType, type Index } from './data.ts';
 import { modelRight, runDrill, type Result } from './drill.ts';
 import { evidence, practiceDeck, type Evidence } from './habits.ts';
+import { showFinder } from './finder.ts';
 import { formFor, forms, gain } from './matchday.ts';
 import { showPlan } from './plan.ts';
 import { showPlayers } from './players.ts';
@@ -9,7 +10,7 @@ import { showReads } from './reads.ts';
 import * as srs from './srs.ts';
 import { app, esc, h, pct, running, saveSel, sel, TYPE_INFO } from './ui.ts';
 
-type Screen = 'plan' | 'setup' | 'players' | 'reads' | 'board';
+type Screen = 'plan' | 'finder' | 'setup' | 'players' | 'reads' | 'board';
 function renderWho() {
   const p = srs.current();
   document.getElementById('who')!.innerHTML = p ? `Drilling as <b>${esc(p.name)}</b> · ${esc(p.role)}` : 'No player picked';
@@ -17,7 +18,7 @@ function renderWho() {
 function nav(screen: Screen) {
   document.querySelectorAll<HTMLButtonElement>('.navbtn').forEach(b => b.classList.toggle('on', b.dataset.nav === screen));
   running.stop?.(); running.stop = null;
-  ({ plan: showPlan, setup: showSetup, players: showPlayers, reads: showReads, board: showBoard })[screen]();
+  ({ plan: showPlan, finder: showFinder, setup: showSetup, players: showPlayers, reads: showReads, board: showBoard })[screen]();
 }
 document.querySelectorAll<HTMLButtonElement>('.navbtn').forEach(b => (b.onclick = () => nav(b.dataset.nav as Screen)));
 

@@ -2,6 +2,7 @@
 // and one click away from the rounds behind it. The words come from the built-in plan or from the AI strategist.
 import { loadDeck, loadForecast, loadIndex, loadMap, titleCase, type Deck, type ForecastFile, type Index, type Job, type Play } from './data.ts';
 import { buildPack, different, PHASES, plainPlan, search, type Call, type Evidence, type Pack, type Phase, type Plan } from './gameplan.ts';
+import { aim } from './finder.ts';
 import { COLORS, MapView } from './mapview.ts';
 import { bindTimeout, realGame, showSheet, timeoutMap, timeoutTab } from './timeout.ts';
 import { app, esc, h, pct, running, saveSel, sel } from './ui.ts';
@@ -13,7 +14,7 @@ const post = (body: object) => fetch('/api/strategist', { method: 'POST', header
 let busy: AbortController | null = null, tab: Tab = 'defend';
 
 /** An opponent to start with: someone from our own latest event, on the map both teams played most. */
-function settle(index: Index) {
+export function settle(index: Index) {
   const us = index.teams.find(t => t.id === sel.us) ?? index.teams.find(t => t.name === 'Cloud9') ?? index.teams[0]; sel.us = us.id;
   let them = index.teams.find(t => t.id === sel.team);
   if (!them || them.id === us.id) { them = index.teams.filter(t => t.id !== us.id && t.events.includes(us.events.at(-1)!)).sort((a, b) => b.games - a.games)[0] ?? index.teams.find(t => t.id !== us.id)!; sel.map = ''; }
@@ -22,7 +23,7 @@ function settle(index: Index) {
   saveSel(); return { us, them };
 }
 /** Teams grouped by the last event they played, newest event names first. */
-function options(index: Index, on: string) {
+export function options(index: Index, on: string) {
   const by = new Map<string, Index['teams']>(); for (const t of index.teams) { const e = t.events.at(-1) ?? 'Other'; by.set(e, [...(by.get(e) ?? []), t]); }
   return [...by].sort((a, b) => Number(/Americas/.test(b[0])) - Number(/Americas/.test(a[0])) || b[1].length - a[1].length)
     .map(([e, l]) => `<optgroup label="${esc(e)}">${l.map(t => `<option value="${t.id}" ${t.id === on ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
@@ -87,7 +88,7 @@ export async function showPlan() {
     watchable($('.idea'));
   };
   const watchable = (box: HTMLElement) => box.querySelectorAll<HTMLButtonElement>('[data-watch]').forEach(b => (b.onclick = () => { const e = ev(b.dataset.watch!)!; play(e.group === 'you' ? mine! : deck, e); }));
-  const play = (of: Deck, what: Parameters<typeof watch>[3]) => { stop?.(); stage.scrollIntoView({ block: 'nearest' }); stop = watch(view, stage, of, what, () => { stop = null; draw(); }); };
+  const play = (of: Deck, what: Parameters<typeof watch>[3]) => { stop?.(); stage.scrollIntoView({ block: 'nearest' }); stop = watch(view, stage, of, what, () => { stop = null; draw(); }, of === deck ? { find: (gi, n, t) => aim(deck.games[gi], n, t) } : {}); };
   const render = () => {
     renderIdea();
     el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => { const n = plan.calls.filter(c => c.phase === b.dataset.tab).length; b.classList.toggle('on', b.dataset.tab === tab); b.hidden = b.dataset.tab === 'yours' ? !broke.length : b.dataset.tab === 'today' ? !Object.keys(deck.today.plan).length : b.dataset.tab !== 'proof' && !n; });

@@ -26,6 +26,7 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - `prep/style.ts` — 12 team traits against the map's usual; `lean` learns in date order, `held` checks the claims the app prints. `stands` is set only when that direction came true later.
 - `prep/roles.ts` — who fights first, enters first, comes late, has the Operator, against others on the agent.
 - `prep/today.ts` + `src/today.ts` + `src/timeout.ts` — the timeout card: how far today's rounds may overrule the plan (`Trust.rule`: all of today, or only the last round; null = never), the rule itself (shared by prep and app), the tab, the replay of a real match and the printed page (`.sheet`, same styles on screen and paper).
+- `prep/moments.ts` + `src/moments.ts` + `src/finder.ts` — "Where are they?": positions each 2 s up to the plant (`local-data/moments/<map>.bin`, 21 bytes a row), the search (shared by the app and its check), the screen. `aim()` opens it on a moment of any watched round. The check is `finder` in `forecast.json`.
 - `src/gameplan.ts` — shared by app and server: evidence list, the plan without AI (`plainPlan`), the checker (`problems`), what sets the opponent apart (`different`), the evidence for a question (`search`).
 - `server/strategist.ts` — Vite plugin, `/api/strategist`: Claude CLI composes phase by phase (`writePhase`); a small Ollama model only explains the built-in calls one by one (`explain`), because it invents tactics when it composes. Checker, one repair, else the built-in call stands (`Call.plain`). Cached in `local-data/plans/`; saved calls cite evidence by name (`nameOf`), so a rebuild or new evidence does not lose them. Renaming an evidence `key` does.
 - `server/gpu.ts` + `prep/plans.ts` — `npm run plans -- --gpu`: one Hugging Face job (vLLM, Qwen3.6 27B, A100) writes all Cloud9 plans, cancelled in `finally` (`tests/gpu.test.ts`, faked network). A force-killed process cannot cancel: the job then runs until its one-hour limit, so stop it by hand. It costs money (about $1.13 for all 169 plans on 24 Dec): ask Yang before a run. Saved plans are checked again on every read, and a summary that is not one (`goodIdea`) gives way to the built-in summary: read the model's output, not only the pass counts.
@@ -46,6 +47,8 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - A player's own history adds ~0 to 10-second movement, aim and gun-fight predictions. Do not claim otherwise in text.
 - A trade is likelier with a teammate close, but winning more rounds with it is not proven: never list it under "works".
 - Today's rounds beat the plan only for traps and the Operator. Never tell a coach to follow the site, fakes, lurks or first fights of the current match, and never say a timeout wins the next round.
+- Never guess the site from where defenders stand: the nearest site is a better guess. Hidden defenders are only a hint.
+- "Hit fast after the first kill" looks strong (+9 to +11 points) but is not fair evidence: teams that lose the next fight never reach a site. Do not add it to `PLAYS` without a fair comparison.
 - A team that was slow to hit is not slow later: only "sooner" may be said.
 - Players are "they" in every text: this data is largely Game Changers.
 - Buy phases are longer than 30 s in rounds 1 and 13, overtime and after timeouts: times before the barriers drop are
