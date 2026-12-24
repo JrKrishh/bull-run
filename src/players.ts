@@ -18,7 +18,7 @@ export function gunVerdict(rows: GunRow[], rifle: { better: string; sure: number
 }
 
 export async function showPlayers() {
-  if (!sel.team || !sel.map) { app.replaceChildren(h('<div class="empty">Pick an opponent and map on the Drill screen first.</div>')); return; }
+  if (!sel.team || !sel.map) { app.replaceChildren(h('<div class="empty">Pick an opponent and map on the Game plan screen first.</div>')); return; }
   const [file, map, model] = await Promise.all([loadTeamFile(sel.team, sel.map), loadMap(sel.map), loadModel().catch(() => null)]);
   if (!file.players.some(p => p.id === state.player)) state.player = file.players[0].id;
   const el = h(`<div class="screen files">

@@ -2,19 +2,23 @@
 // turns that into what to expect next time, and checks both numbers against the matches that followed.
 import type { Game, Round } from './extract.ts';
 import type { GameRef } from './predict.ts';
-import { econ, landing, lookOf, nearest, opFight, posNear, sitePause, sitesOf, traps, utilityToward, type Callout, type Raster } from './round.ts';
+import { deathTime, econ, landing, lookOf, nearest, opFight, posNear, sitePause, sitesOf, traps, utilityToward, type Callout, type Raster } from './round.ts';
+import { attackPlan, entryOf } from './strategy.ts';
 
-export type Kind = 'look' | 'buy' | 'op' | 'start' | 'trap';
-export const KINDS: Kind[] = ['look', 'buy', 'op', 'start', 'trap'];
-/** One thing a team did: `id` is the situation (whose, which look), `league` the same situation for any team, `out` what they chose. */
-export interface Ev { kind: Kind; id: string; league: string; out: string; x: number; y: number }
+export type Kind = 'look' | 'buy' | 'route' | 'hold' | 'op' | 'start' | 'trap';
+export const KINDS: Kind[] = ['look', 'buy', 'route', 'hold', 'op', 'start', 'trap'];
+/** One thing a team did in round `n`: `id` is the situation (whose, which look, which site), `league` the same situation for any team, `out` what they chose. */
+export interface Ev { kind: Kind; n: number; id: string; league: string; out: string; x: number; y: number }
 
 export function roundEvents(g: Game, r: Round, team: string, cs: Callout[], sites: Callout[], raster?: Raster): Ev[] {
   const mine = g.players.map((p, i) => (p.team === team ? i : -1)).filter(i => i >= 0), out: Ev[] = [];
-  const at = (x: number, y: number) => ({ out: nearest(cs, x, y).name, x, y });
+  const at = (x: number, y: number) => ({ n: r.n, out: nearest(cs, x, y).name, x, y });
   if (r.atk === team) {
+    const hit = attackPlan(r, mine, cs, sites), to = sites.find(s => s.sup === hit.site), from = to && hit.t != null && hit.t >= 8000 ? entryOf(r, mine, cs, to, hit.t) : null;
+    if (from) out.push({ kind: 'route', id: to!.sup, league: to!.sup, n: r.n, out: from.name, x: from.x, y: from.y });
     if (!r.plant || sites.length < 2) return out;
-    const site = nearest(sites, r.plant.x, r.plant.y), pause = sitePause(r, mine, site), did = { out: site.sup, x: r.plant.x, y: r.plant.y };
+    const site = nearest(sites, r.plant.x, r.plant.y), pause = sitePause(r, mine, site), did = { n: r.n, out: site.sup, x: r.plant.x, y: r.plant.y };
+    for (const s of mine) { const p = deathTime(r, s) > r.plant.t + 6000 ? posNear(r, s, r.plant.t + 6000, 4000) : null; if (p) out.push({ kind: 'hold', id: site.sup, league: site.sup, ...at(p[0], p[1]) }); }
     if (pause >= r.plant.t) return out;
     const look = lookOf(utilityToward(r, mine, cs, pause)), buy = econ(r, mine);
     out.push({ kind: 'look', id: look, league: look, ...did }, { kind: 'buy', id: buy, league: buy, ...did });
@@ -35,9 +39,12 @@ export interface Setting { strength: number; fade: number; same: number }
 // Picked per kind on the 40-70% stretch of matches; the last 30% only checks them.
 export const SETTINGS: Record<Kind, Setting> = {
   look: { strength: 16, fade: 0.75, same: 1 }, buy: { strength: 16, fade: 0.75, same: 1 }, op: { strength: 16, fade: 0.75, same: 1 },
+  route: { strength: 40, fade: 0.75, same: 0.2 }, hold: { strength: 40, fade: 0.9, same: 1 },
   start: { strength: 2, fade: 0.75, same: 1 }, trap: { strength: 4, fade: 0.75, same: 0.2 },
 };
 
+/** Habits of the whole team; the others belong to one player. */
+export const TEAMWIDE = new Set<Kind>(['look', 'buy', 'route', 'hold']);
 type Counts = Map<string, number>;
 const total = (c: Counts) => { let n = 0; for (const v of c.values()) n += v; return n; };
 const KEEP = 16, MIN = 5;   // matches remembered per team and map; rounds before anything is claimed
@@ -71,6 +78,7 @@ class Bins {
 
 export interface Habit extends Forecast {
   kind: Kind; id: string; x: number; y: number;
+  seen: [number, number, number, number][];      // the rounds it happened in, newest first: [games ago, round, x, y]
   before: Forecast | null;                       // what was expected before their latest `held` games
   then: { hit: number; of: number } | null;      // and what they did in them
 }
@@ -94,7 +102,7 @@ export function forecast(games: GameRef[], callouts: Map<string, Callout[]>, ras
       const now = new Map<string, Ev[]>(); for (const e of evs) { const k = `${e.kind}|${e.id}`; let l = now.get(k); if (!l) now.set(k, (l = [])); l.push(e); }
       const said = new Map<string, Forecast | null>();
       for (const [k, l] of new Map([...[...P.by.keys()].map(k => [k, [] as Ev[]] as const), ...now])) {
-        const kind = k.split('|')[0] as Kind, lgKey = l[0]?.league ?? (kind === 'look' || kind === 'buy' ? k.slice(kind.length + 1) : kind === 'op' ? '' : k.split('|')[2]);
+        const kind = k.split('|')[0] as Kind, lgKey = l[0]?.league ?? (TEAMWIDE.has(kind) ? k.slice(kind.length + 1) : kind === 'op' ? '' : k.split('|')[2]);
         const f = expect(P.by.get(k) ?? [], league.get(lk(g.map, { kind, league: lgKey })), set[kind]);
         said.set(k, f);
         if (!f || !test || !l.length) continue;
@@ -121,15 +129,18 @@ export function forecast(games: GameRef[], callouts: Map<string, Callout[]>, ras
   for (const [key, P] of teams) {
     const map = key.split('__')[1], held = heldGames(P.games.length), last = held ? P.games.slice(-held).flat() : [], early = held ? P.before[P.before.length - held] : null, out: Habit[] = [];
     for (const [k, past] of P.by) {
-      const kind = k.split('|')[0] as Kind, id = k.slice(kind.length + 1), lg = kind === 'look' || kind === 'buy' ? id : kind === 'op' ? '' : id.split('|')[1];
+      const kind = k.split('|')[0] as Kind, id = k.slice(kind.length + 1), lg = TEAMWIDE.has(kind) ? id : kind === 'op' ? '' : id.split('|')[1];
       const f = expect(past, league.get(lk(map, { kind, league: lg })), set[kind]); if (!f) continue;
       const before = early?.get(k) ?? null, seen = before ? last.filter(e => e.kind === kind && e.id === id) : [], s = P.spots.get(`${k}|${f.out}`)!;
-      out.push({ kind, id, ...f, p: +f.p.toFixed(3), usual: +f.usual.toFixed(3), x: Math.round(s.x), y: Math.round(s.y),
+      out.push({ kind, id, ...f, p: +f.p.toFixed(3), usual: +f.usual.toFixed(3), x: Math.round(s.x), y: Math.round(s.y), seen: P.games.flatMap((es, i) => es.filter(e => e.kind === kind && e.id === id && e.out === f.out).map(e => [P.games.length - 1 - i, e.n, Math.round(e.x), Math.round(e.y)] as [number, number, number, number])).reverse().slice(0, 40),
         before: before ? { ...before, p: +before.p.toFixed(3), usual: +before.usual.toFixed(3) } : null, then: before && seen.length ? { hit: seen.filter(e => e.out === before.out).length, of: seen.length } : null });
     }
     habits.set(key, out);
   }
+  // The usual ways into each site, any team: the first arrows of an attack.
+  const routes: Record<string, Record<string, { out: string; p: number }[]>> = {};
+  for (const [k, c] of league) { const [map, kind, site] = k.split('|'); if (kind === 'route') (routes[map] ??= {})[site] = [...c].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([o, n]) => ({ out: o, p: +(n / total(c)).toFixed(2) })); }
   const both = (k: Kind | 'all') => ({ raw: raw.get(k)!.out(), ours: ours.get(k)!.out(), rawOver70: raw.get(k)!.over(0.7), oursOver70: ours.get(k)!.over(0.7),
     logLoss: { raw: +(raw.get(k)!.ll / Math.max(1, raw.get(k)!.n)).toFixed(4), ours: +(ours.get(k)!.ll / Math.max(1, ours.get(k)!.n)).toFixed(4) } });
-  return { habits, metrics: { all: both('all'), ...Object.fromEntries(KINDS.map(k => [k, both(k)])) } as Record<Kind | 'all', ReturnType<typeof both>> };
+  return { habits, routes, metrics: { all: both('all'), ...Object.fromEntries(KINDS.map(k => [k, both(k)])) } as Record<Kind | 'all', ReturnType<typeof both>> };
 }

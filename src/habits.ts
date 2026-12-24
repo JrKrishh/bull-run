@@ -12,19 +12,6 @@ export interface Evidence {
   next?: Expect | null;              // what to expect next match
 }
 
-/** A habit in one sentence, without numbers. */
-export function habitText(h: Habit): string {
-  if (h.kind === 'look') return `${lookPhrase(h.what)}, they go ${h.out}`;
-  if (h.kind === 'buy') return `On ${h.what === 'pistol' ? 'pistol rounds' : `${h.what} buys`}, they go ${h.out}`;
-  if (h.kind === 'op') return `${h.who} takes the first Operator fight at ${h.out}`;
-  if (h.kind === 'start') return `${h.who} (${titleCase(h.what)}) starts the defense at ${h.out}`;
-  return `${h.who} sets the ${abilityName(h.what)} at ${h.out}`;
-}
-/** What to plan around, what this team does clearly more than others, and what only looks strong. The rest is not worth a line. */
-export function sortHabits(hs: Habit[]) {
-  const by = [...hs].sort((a, b) => b.p - a.p), bank = by.filter(h => h.p >= 0.6), own = by.filter(h => h.p < 0.6 && h.p >= 0.35 && h.p - h.usual >= 0.12);
-  return { bank, own, fades: by.filter(h => !own.includes(h) && h.p < 0.55 && h.k / h.n >= 0.65).sort((a, b) => b.k / b.n - b.p - (a.k / a.n - a.p)) };
-}
 /** The part of a deck players practise on: everything but the latest games, which the match-day test needs unseen. */
 export const practiceDeck = (deck: Deck): Deck => ({ ...deck, drills: deck.drills.filter(d => d.game >= deck.held), habits: deck.habits.map(h => (deck.held && h.before ? { ...h, ...h.before } : h)) });
 const expected = (deck: Deck, kind: Habit['kind'], what: string, who?: string) => deck.habits.find(h => h.kind === kind && h.what === what && h.who === who) ?? null;

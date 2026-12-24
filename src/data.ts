@@ -30,7 +30,8 @@ export interface Drill {
 /** What to expect from a habit: `k` of `n` rounds so far, `p` next match, `usual` for any team in the same spot. */
 export interface Expect { out: string; k: number; n: number; maps: number; p: number; usual: number }
 export interface Habit extends Expect {
-  kind: 'look' | 'buy' | 'op' | 'start' | 'trap'; who?: string; what: string; x: number; y: number;
+  kind: 'look' | 'buy' | 'route' | 'hold' | 'op' | 'start' | 'trap'; who?: string; what: string; x: number; y: number;
+  seen: [number, number, number, number][];                          // rounds it happened in, newest first: [index into games, round, x, y]
   before: Expect | null; then: { hit: number; of: number } | null;   // what was expected before their latest `held` games, and what they did
 }
 export interface Deck {
@@ -39,6 +40,9 @@ export interface Deck {
   drills: Drill[];
   held: number;                          // the latest games (index 0..held-1) are kept out of practice, for the match-day test
   habits: Habit[];
+  style: Record<'hitTime' | 'atkUtil' | 'defUtil' | 'operator', { value: number; usual: number; rounds: number } | null>;
+  hits: [number, number, number, string, string][];                  // [index into games, round, seconds in, site, buy]
+  roster: { name: string; agent: string }[];
 }
 export interface TeamEntry {
   id: string; name: string; events: string[]; games: number;
@@ -68,13 +72,22 @@ export interface TeamFile {
 export const loadTeamFile = (teamId: string, map: string) => get<TeamFile>(`/local-data/profiles/${teamId}__${map}.json`);
 export interface Reliability { from: number; claims: number; rounds: number; said: number; was: number }
 export interface Over { claims: number; rounds: number; said: number; was: number }
+/** Advice that was measured on every round before it may be given (prep/plays.ts). Points are the change in the chance to win the round. */
+export interface Play { id: string; side: 'atk' | 'def'; at: 'hit' | 'plant' | 'early' | 'first'; name: string; step: string; outcome?: 'traded'; early: number; late: number; seEarly: number; seLate: number; n: number; verdict: 'holds' | 'unproven' | 'nothing' }
+export interface Follow { side: 'atk' | 'def'; at: 'hit' | 'plant' | 'early' | 'first'; plays: string[]; rounds: number; most: number; least: number; points: number; se: number }
 export interface ForecastFile {
   habits: Record<Habit['kind'] | 'all', { raw: Reliability[]; ours: Reliability[]; rawOver70: Over; oursOver70: Over }>;
-  counters: { hits: number; base: number; factors: { name: string; early: number; late: number; verdict: 'holds' | 'unproven' | 'nothing' }[]; firstKill: { def: number; atk: number } } | null;
+  style: Record<string, number>;                                     // how much smaller the error is than guessing the map's usual, %
+  routes: Record<string, Record<string, { out: string; p: number }[]>>;
+  advice: { plays: Play[]; follow: Follow[] } | null;
 }
 export const loadForecast = () => get<ForecastFile>('/local-data/forecast.json');
 export const loadModel = () => get<any>('/local-data/model.json');
 export const loadDeck = (teamId: string, map: string) => get<Deck>(`/local-data/decks/${teamId}__${map}.json`);
+
+/** A whole game, as extracted: for watching the rounds behind a habit. */
+export interface GameFile { players: { name: string; agent: string; team: string }[]; rounds: { n: number; atk: string; len: number; snaps: (number | null)[][]; casts: Cast[]; kills: Kill[]; plant: { t: number; x: number; y: number } | null }[] }
+export const loadGame = (seriesId: string, gameNumber: number) => get<GameFile>(`/local-data/games/${seriesId}-${gameNumber}.json`);
 
 export const nearest = (cs: Callout[], x: number, y: number) => {
   let best = cs[0], bd = Infinity;

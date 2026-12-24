@@ -1,0 +1,138 @@
+// The game plan: the home screen. What to do against this opponent on this map, call by call, each one drawn on the map
+// and one click away from the rounds behind it. The words come from the built-in plan or from the AI strategist.
+import { loadDeck, loadForecast, loadIndex, loadMap, titleCase, type ForecastFile, type Index, type Play } from './data.ts';
+import { buildPack, PHASES, plainPlan, type Call, type Evidence, type Pack, type Phase, type Plan } from './gameplan.ts';
+import { COLORS, MapView } from './mapview.ts';
+import { app, esc, h, pct, running, saveSel, sel } from './ui.ts';
+import { watch } from './watch.ts';
+
+type Tab = Phase | 'proof';
+const TABS: [Tab, string][] = [['defend', 'Defend'], ['attack', 'Attack'], ['plant', 'After plant'], ['mirror', 'Them on you'], ['proof', 'Proof']];
+const post = (body: object) => fetch('/api/strategist', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+let busy: AbortController | null = null, tab: Tab = 'defend';
+
+/** An opponent to start with: someone from our own latest event, on the map both teams played most. */
+function settle(index: Index) {
+  const us = index.teams.find(t => t.id === sel.us) ?? index.teams.find(t => t.name === 'Cloud9') ?? index.teams[0]; sel.us = us.id;
+  let them = index.teams.find(t => t.id === sel.team);
+  if (!them || them.id === us.id) { them = index.teams.filter(t => t.id !== us.id && t.events.includes(us.events.at(-1)!)).sort((a, b) => b.games - a.games)[0] ?? index.teams.find(t => t.id !== us.id)!; sel.map = ''; }
+  sel.team = them.id;
+  if (!them.maps[sel.map]) sel.map = Object.keys(them.maps).sort((a, b) => Math.min(them!.maps[b].games, us.maps[b]?.games ?? 0) - Math.min(them!.maps[a].games, us.maps[a]?.games ?? 0) || them!.maps[b].games - them!.maps[a].games)[0];
+  saveSel(); return { us, them };
+}
+/** Teams grouped by the last event they played, newest event names first. */
+function options(index: Index, on: string) {
+  const by = new Map<string, Index['teams']>(); for (const t of index.teams) { const e = t.events.at(-1) ?? 'Other'; by.set(e, [...(by.get(e) ?? []), t]); }
+  return [...by].sort((a, b) => Number(/Americas/.test(b[0])) - Number(/Americas/.test(a[0])) || b[1].length - a[1].length)
+    .map(([e, l]) => `<optgroup label="${esc(e)}">${l.map(t => `<option value="${t.id}" ${t.id === on ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</optgroup>`).join('');
+}
+
+export async function showPlan() {
+  let index: Index; try { index = await loadIndex(); } catch { app.replaceChildren(h('<div class="empty">No data yet. Run <code>npm run prep</code> with the GRID data next to this folder (see README), then reload.</div>')); return; }
+  busy?.abort(); const { us, them } = settle(index);
+  const [deck, map, F, mine] = await Promise.all([loadDeck(them.id, sel.map), loadMap(sel.map), loadForecast(), us.maps[sel.map] ? loadDeck(us.id, sel.map) : null]);
+  const K = buildPack(deck, mine, us.name, map, F); let plan: Plan = plainPlan(K), lit = 0, status = '', writers: { id: string; name: string }[] = [], reply: { q: string; text: string; cites: string[]; bad: string[] } | null = null;
+  const ev = (id: string) => K.evidence.find(e => e.id === id), show = (l: string[]) => l.map(ev).filter(e => e != null);
+
+  const el = h(`<div class="screen planpage">
+    <div class="stage"><canvas></canvas>
+      <div class="pick"><select id="us" title="Your team">${options(index, us.id)}</select><span>against</span><select id="them" title="Opponent">${options(index, them.id)}</select><span>on</span>
+        <select id="map" title="Map">${Object.entries(them.maps).sort((a, b) => b[1].games - a[1].games).map(([m, v]) => `<option value="${m}" ${m === sel.map ? 'selected' : ''}>${titleCase(m)} (${v.games})</option>`).join('')}</select></div>
+      <div class="times"></div></div>
+    <aside class="side"><div class="idea"></div><div class="tabs">${TABS.map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join('')}</div><div class="calls"></div>
+      <form class="ask"><input maxlength="300" placeholder="Ask the strategist: what if they get the Operator?"><button class="cta">ASK</button></form></aside></div>`);
+  app.replaceChildren(el);
+  const $ = <T extends HTMLElement>(q: string) => el.querySelector(q) as T, stage = $('.stage'), view = new MapView($<HTMLCanvasElement>('canvas'), map); let stop: (() => void) | null = null;
+  const pickTeam = (id: string, set: (v: string) => void) => { $<HTMLSelectElement>(id).onchange = e => { set((e.target as HTMLSelectElement).value); saveSel(); running.stop?.(); void showPlan(); }; };
+  pickTeam('#us', v => { sel.us = v; }); pickTeam('#them', v => { sel.team = v; sel.map = ''; }); pickTeam('#map', v => { sel.map = v; });
+
+  // ---------- The map: what the chosen call is about ----------
+  const site = (s: string) => map.callouts.find(c => c.name === `${s} Site`), spotOf = (name: string) => map.callouts.find(c => c.name === name);
+  const paint = (e: Evidence) => {
+    const kind = e.key.split(':')[0], what = e.key.slice(kind.length + 1), col = e.group === 'you' ? COLORS.accent : COLORS.them;
+    if (e.seen) view.heat(e.seen.map(s => ({ x: s[2], y: s[3] })), col, 2.6);
+    if (kind === 'ways') { for (const m of e.text.matchAll(/(?:: |, )([^:,(]+?) \(\d+%\)/g)) { const from = spotOf(m[1]), to = site(what); if (from && to) view.line(from.x, from.y, to.x, to.y, COLORS.good, 4, 0.75, true); } return; }
+    if (!e.spot) return;
+    if (kind === 'route') { const to = site(what); if (to) view.line(e.spot.x, e.spot.y, to.x, to.y, col, 5, 0.8, true); }
+    view.chance(e.spot.x, e.spot.y, e.p ?? 0.3, e.spot.name, kind === 'route' || kind === 'look' || kind === 'buy' ? col : COLORS.warn);
+  };
+  const calls = () => (tab === 'proof' ? [] : plan.calls.filter(c => c.phase === tab));
+  const draw = () => {
+    if (stop) return; view.drawBase();
+    const c = reply ? { cites: reply.cites } : calls()[lit]; if (!c) return;
+    const seen = new Set<string>(); for (const e of show(c.cites)) { const k = e.spot && !e.key.startsWith('route') ? `${e.key.split(':')[0]}${e.spot.name}` : e.id; if (!seen.has(k)) { seen.add(k); paint(e); } }
+    times.classList.toggle('on', tab === 'defend');
+  };
+  // When they reach a site: one tick per full-buy hit in their last games here.
+  const times = $('.times'), full = deck.hits.filter(x => x[4] === 'full'), pace = deck.style.hitTime, letters = [...new Set(map.callouts.filter(c => / Site$/.test(c.name)).map(c => c.sup))].sort(), shade = [COLORS.them, COLORS.warn, '#c78bff'];
+  if (full.length && pace) times.innerHTML = `<div class="tl">${full.map(x => `<i style="left:${Math.min(100, x[2])}%;background:${shade[letters.indexOf(x[3])] ?? COLORS.them}" title="${x[3]} at ${Math.round(x[2])} s"></i>`).join('')}<b style="left:${pace.value}%"></b></div><div class="tx"><span>Round start</span><span>When they reached a site, last ${full.length} full-buy hits: ${letters.map((s, i) => `<em style="color:${shade[i]}">${s}</em>`).join(' ')} · white line: expect about ${Math.round(pace.value)} s</span><span>1:40</span></div>`;
+
+  // ---------- The words ----------
+  const chips = (l: string[]) => show(l).map(e => `<button class="chip ev ${e.group}" data-ev="${e.id}" title="${esc(e.text)}">${esc(e.chip)}</button>`).join('');
+  const order: Evidence['group'][] = ['them', 'you', 'works', 'leans', 'out'];
+  const facts = (l: string[]) => `<ul class="facts">${show(l).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map(e => `<li class="${e.group}">${esc(e.text)}${e.seen?.length ? ` <button class="see" data-watch="${e.id}">Watch ${Math.min(12, new Set(e.seen.map(s => `${s[0]}:${s[1]}`)).size)} rounds</button>` : ''}</li>`).join('')}</ul>`;
+  const callCard = (c: Call, i: number) => `<article class="call ${i === lit && !reply ? 'on' : ''}" data-i="${i}"><b class="num">${i + 1}</b><div><h3>${esc(c.title)}${c.plain ? ' <small title="The AI’s version failed the fact check, so this is the built-in one">built-in</small>' : ''}</h3><p>${esc(c.do)}</p>${i === lit && !reply ? `<p class="why">${esc(c.why)}</p>${facts(c.cites)}` : `<div class="chips">${chips(c.cites.filter(id => ev(id)?.group !== 'out').slice(0, 4))}</div>`}</div></article>`;
+  const small = (name: string) => / on this machine$/.test(name), by = () => (writers.find(w => w.name === plan.writer) ?? writers[0])?.name ?? '';   // who answers a question: the plan's writer, else the best one here
+  const renderIdea = () => {
+    const k = plan.check, ai = plan.writer !== 'Built in';
+    $('.idea').innerHTML = `<div class="evid">${esc(us.name.toUpperCase())} VS ${esc(deck.team.name.toUpperCase())} · ${titleCase(sel.map).toUpperCase()} · THEIR LAST ${deck.games.length} GAME${deck.games.length > 1 ? 'S' : ''} HERE</div><h2>The plan</h2><p>${esc(plan.idea)}</p>
+      <div class="writer">${status ? `<span class="tag live">${esc(status)}</span>` : ai ? `<span>${plan.idea === plainPlan(K).idea ? `Calls written by ${esc(plan.writer)}, summary built-in.` : `Written by ${esc(plan.writer)}.`} ${k ? `Fact check: ${k.first} of ${k.written} calls passed at once${k.fixed ? `, ${k.fixed} rewritten` : ''}${k.dropped.length ? `, <u title="${esc(k.dropped.join('\n'))}">${k.dropped.length} thrown away</u>` : ''}.` : ''}${small(plan.writer) ? ' A small model: its facts are checked, its reasoning is not.' : ''}</span>` : '<span>Written without AI, straight from the evidence.</span>'}
+      ${!status ? writers.filter(w => !ai || plan.writer === w.name || !small(w.name)).map(w => `<button class="ghost" data-write="${w.id}">${ai ? (plan.writer === w.name ? 'Write it again' : `Rewrite with ${w.name}`) : `Let ${w.id === 'claude' ? 'Claude' : 'the AI'} write it`}</button>`).join('') : ''}</div>`;
+    $('.idea').querySelectorAll<HTMLButtonElement>('[data-write]').forEach(b => (b.onclick = () => void write(b.dataset.write!, true)));
+  };
+  const render = () => {
+    renderIdea();
+    el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => { const n = plan.calls.filter(c => c.phase === b.dataset.tab).length; b.classList.toggle('on', b.dataset.tab === tab); b.hidden = b.dataset.tab !== 'proof' && !n; });
+    const box = $('.calls');
+    box.innerHTML = (reply ? `<article class="call on reply"><div><small>${esc(reply.q)}</small>${reply.bad.length ? `<p class="flag" title="It ${esc(reply.bad.join('; it '))}">The AI’s answer failed the fact check twice, so it is not shown. This is the evidence it picked:</p>` : `<p>${esc(reply.text)}</p>${reply.cites.length && small(by()) ? `<p class="note">Answered by ${esc(by())}. A small model: its facts are checked, its reasoning is not.</p>` : ''}`}${facts(reply.cites)}<button class="see" data-close>Close</button></div></article>` : '')
+      + (tab === 'proof' ? proof(F, K) : `<p class="note">${esc(PHASES[tab])}</p>${calls().map(callCard).join('')}`);
+    box.querySelectorAll<HTMLElement>('.call[data-i]').forEach(a => (a.onclick = e => { if ((e.target as HTMLElement).closest('button')) return; lit = Number(a.dataset.i); reply = null; running.stop?.(); render(); }));
+    box.querySelectorAll<HTMLButtonElement>('[data-ev]').forEach(b => { b.onmouseenter = () => { if (stop) return; view.drawBase(); paint(ev(b.dataset.ev!)!); }; b.onmouseleave = draw; b.onclick = () => { lit = Number((b.closest('.call') as HTMLElement).dataset.i); reply = null; render(); }; });
+    box.querySelectorAll<HTMLButtonElement>('[data-watch]').forEach(b => (b.onclick = () => { const e = ev(b.dataset.watch!)!; stop?.(); stop = watch(view, stage, e.group === 'you' ? mine! : deck, e, () => { stop = null; draw(); }); }));
+    const x = box.querySelector<HTMLButtonElement>('[data-close]'); if (x) x.onclick = () => { reply = null; render(); };
+    draw();
+  };
+  el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => (b.onclick = () => { tab = b.dataset.tab as Tab; lit = 0; reply = null; closeWatch(); render(); }));
+  const closeWatch = () => { stop?.(); stop = null; };
+  running.stop = () => { closeWatch(); draw(); };
+
+  // ---------- The strategist ----------
+  const ids = { us: us.id, them: them.id, map: sel.map };
+  async function write(writer: string, fresh = false, peek = false) {
+    busy?.abort(); const ctl = (busy = new AbortController()); if (!peek) { status = writer === 'local' ? 'Reading the evidence. A model on a laptop needs several minutes…' : 'Reading the evidence…'; renderIdea(); }
+    try {
+      const res = await fetch('/api/strategist', { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...ids, writer, fresh, peek }) });
+      if (!res.ok) throw new Error((await res.json()).error);
+      const rd = res.body!.pipeThrough(new TextDecoderStream()).getReader(); let rest = '';
+      for (;;) {
+        const { value, done } = await rd.read(); if (done) break; const ls = (rest + value).split('\n'); rest = ls.pop()!;
+        for (const l of ls) if (l) { const m = JSON.parse(l); if (m.error) throw new Error(m.error); if (m.plan) { plan = m.plan; status = ''; } else if (m.phase) { plan = { ...plan, calls: [...plan.calls.filter(c => c.phase !== m.phase), ...m.calls] }; status = m.of ? `Explained ${m.done} of ${m.of} calls…` : `Wrote: ${PHASES[m.phase as Phase].toLowerCase()}. Writing on…`; } if (el.isConnected) render(); }
+      }
+    } catch (e) { if (ctl.signal.aborted || !el.isConnected) return; if (!peek) { status = ''; render(); $('.writer').append(h(`<span class="flag">The AI could not write it (${esc(String((e as Error).message))}). This is the built-in plan.</span>`)); } }
+  }
+  $<HTMLFormElement>('.ask').onsubmit = async e => {
+    e.preventDefault(); const input = $<HTMLInputElement>('.ask input'), q = input.value.trim(); if (!q) return; input.disabled = true; closeWatch();
+    reply = { q, text: small(by()) ? 'Reading the evidence. A model on a laptop needs a minute or two…' : 'Reading the evidence…', cites: [], bad: [] }; render();
+    try { const r = await (await post({ ...ids, writer: writers.find(w => w.name === plan.writer)?.id, question: q })).json(); if (r.error) throw new Error(r.error); reply = { q, text: r.answer, cites: r.cites, bad: r.problems }; input.value = ''; }
+    catch (x) { reply = { q, text: `No answer: ${(x as Error).message}`, cites: [], bad: [] }; }
+    input.disabled = false; if (el.isConnected) { render(); $('.calls').scrollTop = 0; }
+  };
+  const resize = () => { if (!el.isConnected) { window.removeEventListener('resize', resize); return; } view.fit(); draw(); }; window.addEventListener('resize', resize);
+  render();
+  writers = await fetch('/api/strategist').then(r => r.json()).then(r => r.writers, () => []); if (!el.isConnected) return;
+  $('.ask').hidden = !writers.length; renderIdea(); await write('', false, true);
+}
+
+/** Why believe any of this: how often forecasts came true, whether following the plan went with winning, and every play that was tested. */
+function proof(F: ForecastFile, K: Pack): string {
+  const all = F.habits.all, A = F.advice, sg = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)}`;
+  if (!A) return '<p class="note">Needs more matches than this quick build has.</p>';
+  const rows = (l: Play[]) => l.map(p => `<tr class="${p.verdict}"><td>${esc(p.name)}<small>${esc(p.step)}</small></td><td>${sg(p.early)}</td><td>${sg(p.late)}</td></tr>`).join('');
+  const T = (title: string, note: string, l: Play[]) => (l.length ? `<h3>${title}</h3><p class="note">${note}</p><table class="mini"><tr><th></th><th>Earlier</th><th>Later</th></tr>${rows(l)}</table>` : '');
+  const name = { 'atk hit': 'Attacking a site', 'def hit': 'Defending a hit', 'def plant': 'Retaking', 'atk plant': 'Holding the spike' } as Record<string, string>, of = (g: Evidence['group']) => A.plays.filter(p => K.evidence.find(e => e.key === `play:${p.id}`)?.group === g);
+  return `<h3>Does following it go with winning?</h3><p class="note">Rounds in the latest 30% of matches, scored by how closely they followed the plays. The plays and their weights came from the earlier matches only.</p>
+    <table class="mini"><tr><th></th><th>Followed least</th><th>Followed most</th><th>Fair difference</th></tr>${A.follow.map(f => `<tr class="holds"><td>${name[`${f.side} ${f.at}`]}<small>${f.rounds.toLocaleString('en')} rounds</small></td><td>${pct(f.least)}</td><td>${pct(f.most)}</td><td>+${f.points} ±${f.se}</td></tr>`).join('')}</table>
+    <p class="note">Fair difference: points of win chance, inside the same match, with players alive, money and time held equal. It goes with winning; it does not prove the cause.</p>
+    <h3>Will their habits hold?</h3><p class="note">Checked on ${all.oursOver70.rounds.toLocaleString('en')} rounds played after the forecast. Where it said 70% or more it promised <b>${pct(all.oursOver70.said)}</b> and got <b>${pct(all.oursOver70.was)}</b>. Counting past rounds, as scouting reports do, promised ${pct(all.rawOver70.said)} and got ${pct(all.rawOver70.was)}.</p>
+    ${T('Works', 'Points of win chance (for a teammate close by: chance of a trade). Same direction, clearly, in both periods.', of('works'))}${T('Leans one way', 'Same direction twice, but not sure.', of('leans'))}${T('Tested and thrown out', 'Common advice that made no reliable difference. The strategist may not recommend it.', of('out'))}`;
+}

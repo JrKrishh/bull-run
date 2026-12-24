@@ -1,6 +1,6 @@
 // Name what a team did in a round, from positions and utility only. Plain rules, so a coach can check any label.
 import type { Round } from './extract.ts';
-import { deathTime, nearest, utilityToward, type Callout } from './round.ts';
+import { deathTime, nearest, posNear, utilityToward, type Callout } from './round.ts';
 
 export const ATTACKS = ['Fast hit', 'Execute', 'Late execute', 'Split', 'Fake or rotate', 'No site hit'] as const;
 export type Attack = (typeof ATTACKS)[number];
@@ -56,6 +56,18 @@ export function attackPlan(r: Round, atk: number[], cs: Callout[], sites: Callou
     if (from.size >= 2 && near.length >= 3) return { plan: 'Split', site: site.sup, t };
   }
   return { plan: t < 30000 ? 'Fast hit' : t < 60000 ? 'Execute' : 'Late execute', site: site.sup, t };
+}
+
+/** Where a hit came from: the callout most of the attackers at the site had been at six seconds before (never the site itself). */
+export function entryOf(r: Round, atk: number[], cs: Callout[], site: Callout, t: number): { name: string; x: number; y: number } | null {
+  const n = new Map<string, [number, number][]>();
+  for (const s of atk) {
+    const now = posNear(r, s, t, 3000), then = posNear(r, s, t - 6000, 3000);
+    if (!now || !then || deathTime(r, s) <= t || Math.hypot(now[0] - site.x, now[1] - site.y) > 2500) continue;
+    const c = nearest(cs, then[0], then[1]).name; if (c !== site.name) n.set(c, [...(n.get(c) ?? []), then]);
+  }
+  const top = [...n].sort((a, b) => b[1].length - a[1].length)[0]; if (!top) return null;
+  return { name: top[0], x: top[1].reduce((q, p) => q + p[0], 0) / top[1].length, y: top[1].reduce((q, p) => q + p[1], 0) / top[1].length };
 }
 
 /** How the defenders were spread when the barriers dropped, e.g. "2 A · 1 B · 2 Mid". */

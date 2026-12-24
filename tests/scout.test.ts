@@ -1,10 +1,11 @@
-// Next-match forecasts, counters and the match-day test, on invented data only.
+// Next-match forecasts, measured advice, the game plan with its checker, and the match-day test, on invented data only.
 import { describe, expect, it } from 'vitest';
-import { counters, logistic, type Hit } from '../prep/counter.ts';
 import { expect as forecastOf, forecast, heldGames, SETTINGS } from '../prep/forecast.ts';
 import type { Game, Round } from '../prep/extract.ts';
-import type { Deck, Drill, Habit } from '../src/data.ts';
-import { habitText, practiceDeck, sortHabits } from '../src/habits.ts';
+import { judge, within, type Row } from '../prep/plays.ts';
+import type { Deck, Drill, ForecastFile, Habit } from '../src/data.ts';
+import { buildPack, complete, goodIdea, ideaFor, plainPlan, problems } from '../src/gameplan.ts';
+import { practiceDeck } from '../src/habits.ts';
 import { formFor, forms, gain } from '../src/matchday.ts';
 
 const counts = (o: Record<string, number>) => new Map(Object.entries(o));
@@ -37,22 +38,89 @@ describe('what to expect next match', () => {
   });
 });
 
-describe('what went with stopping hits', () => {
-  // Deterministic noise: an effect of +1 on factor 0, none anywhere else.
+describe('measuring advice', () => {
+  // Deterministic noise. Play "gap" is worth +20 points, "fake" nothing; some matches are simply easier to win.
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const made: Hit[] = Array.from({ length: 6000 }, (_, i) => { const x = [...Array.from({ length: 6 }, () => Math.round(rnd() * 2) - 1), 1, rnd(), rnd()]; return { early: i < 4000, win: rnd() < 1 / (1 + Math.exp(0.3 - x[0])) ? 1 : 0, x, firstKill: null }; });
-  it('recovers a known effect', () => { const { w } = logistic(made.map(h => h.x), made.map(h => h.win)); expect(w[0]).toBeGreaterThan(0.85); expect(w[0]).toBeLessThan(1.15); expect(Math.abs(w[1])).toBeLessThan(0.12); });
-  it('calls it "holds" only when both periods show it', () => { const c = counters(made)!; expect(c.factors[0].verdict).toBe('holds'); expect(c.factors.slice(1).every(f => f.verdict !== 'holds')).toBe(true); });
-  it('stays silent on too few hits', () => expect(counters(made.slice(0, 200))).toBeNull());
+  const rows: Row[] = Array.from({ length: 9000 }, (_, i) => { const m = Math.floor(i / 10), easy = (m % 5) / 10, gap = rnd() < 0.3 + easy ? 1 : 0, fake = rnd() < 0.5 ? 1 : 0; return { g: `${m}`, early: m < 600, win: rnd() < 0.2 + easy + 0.2 * gap ? 1 : 0, c: [0, rnd(), rnd()], x: { gap, fake } }; });
+  it('finds what a play is worth inside a match, not across easy and hard ones', () => { const { w } = within(rows, [r => r.x.gap!], r => r.win); expect(w[0]).toBeGreaterThan(17); expect(w[0]).toBeLessThan(23); });
+  it('calls it "holds" only when both periods show it, and checks the plan on the later one', () => {
+    const J = judge({ hit: rows, plant: [], early: [], first: [] })!, of = (id: string) => J.plays.find(p => p.id === id)!;
+    expect(of('gap').verdict).toBe('holds'); expect(of('fake').verdict).not.toBe('holds');
+    expect(J.follow[0].plays).toContain('gap'); expect(J.follow[0].points).toBeGreaterThan(12);
+  });
+  it('stays silent on too few hits', () => expect(judge({ hit: rows.slice(0, 200), plant: [], early: [], first: [] })).toBeNull());
 });
 
-const habit = (o: Partial<Habit>): Habit => ({ kind: 'start', who: 'Ana', what: 'sage', out: 'A Site', k: 8, n: 10, maps: 4, p: 0.5, usual: 0.45, x: 0, y: 0, before: null, then: null, ...o });
-describe('the match card', () => {
-  it('splits habits into steady, their own, and only strong on paper', () => {
-    const steady = habit({ p: 0.8 }), own = habit({ p: 0.5, usual: 0.2 }), fades = habit({ p: 0.5 }), dull = habit({ k: 4, p: 0.4 });
-    expect(sortHabits([dull, fades, own, steady])).toEqual({ bank: [steady], own: [own], fades: [fades] });
+const habit = (o: Partial<Habit>): Habit => ({ kind: 'start', who: 'Ana', what: 'sage', out: 'A Site', k: 8, n: 10, maps: 4, p: 0.5, usual: 0.45, x: 0, y: 0, seen: [], before: null, then: null, ...o });
+describe('the game plan', () => {
+  const cs = ['A Site', 'A Main', 'B Site', 'B Main', 'Mid Link'].map((name, i) => ({ name, sup: name[0], x: i * 1000, y: 0 }));
+  const seen: Habit['seen'] = [[0, 3, 1, 1]], style = { hitTime: null, atkUtil: null, defUtil: null, operator: { value: 0.4, usual: 0.2, rounds: 40 } };
+  const team = (name: string, who: string, habits: Habit[]) => ({ team: { id: name, name }, map: 'm', games: [{}], hits: [], style, roster: [{ name: who, agent: 'cypher' }], habits }) as unknown as Deck;
+  const them = team('Foes', 'Zed', [habit({ kind: 'look', who: undefined, what: 'utility toward B', out: 'B', seen }), habit({ kind: 'route', who: undefined, what: 'B', out: 'B Main', seen }), habit({ who: 'Zed', what: 'cypher', out: 'Mid Link', seen }), habit({ who: 'Gone', what: 'cypher', out: 'A Main', seen })]);
+  const play = (id: string, side: 'atk' | 'def', early: number, late: number, verdict: string) => ({ id, side, at: 'hit', name: id, step: 'each', early, late, seEarly: 1, seLate: 1, n: 9, verdict });
+  const F = { routes: { m: {} }, advice: { follow: [], plays: [play('arrive', 'def', 2.4, 1.5, 'holds'), play('near', 'def', 3.6, 2.9, 'holds'), play('empty', 'atk', 3.9, 3.2, 'holds'), play('fake', 'atk', 0.2, -0.1, 'nothing')] } } as unknown as ForecastFile;
+  const K = buildPack(them, team('Us', 'Ana', []), 'Us', { callouts: cs } as any, F), id = (key: string) => K.evidence.find(e => e.key === key)!.id;
+  const call = (o: object) => ({ title: 'Hold B', do: 'Save utility for B Main.', why: 'They come that way.', cites: [id('route:B'), id('play:arrive')], ...o });
+  it('leaves out players who are gone', () => expect(K.evidence.some(e => e.text.includes('Gone'))).toBe(false));
+  it('writes a plan without AI that passes its own checker', () => { const P = plainPlan(K); expect(P.calls.length).toBeGreaterThan(3); for (const c of P.calls) expect(problems(K, c)).toEqual([]); });
+  it('gives the AI no numbers for habits', () => expect(K.evidence.filter(e => e.group === 'them').every(e => !/\d/.test(e.brief))).toBe(true));
+  it('passes a call its evidence backs up', () => expect(problems(K, call({}))).toEqual([]));
+  it('knows a team name with a number in it is not a claim', () => expect(problems({ ...K, them: 'G2 Esports' }, call({ why: 'G2 come that way.' }))).toEqual([]));
+  it('refuses what the cited evidence does not say', () => {
+    expect(problems(K, call({ cites: [] }))[0]).toMatch(/no evidence/);
+    expect(problems(K, call({ cites: ['T99'] }))[0]).toMatch(/does not exist/);
+    expect(problems(K, call({ why: 'They do it 93% of the time.' }))[0]).toMatch(/93/);
+    expect(problems(K, call({ do: 'Zed will be there.' }))[0]).toMatch(/Zed/);
+    expect(problems(K, call({ do: 'Watch Mid Link.' }))[0]).toMatch(/Mid Link/);
+    expect(problems(K, call({ do: 'Watch B Heaven.' }))[0]).toMatch(/B Heaven/);
+    expect(problems(K, call({ do: 'Leave A open.', why: 'It is quiet.' }))[0]).toMatch(/A/);
+    expect(problems(K, call({ why: 'You will win this.' }))[0]).toMatch(/promises/);
+    expect(problems(K, call({ title: 'Hold', do: 'Save utility.', why: 'Foes are spread thin.', cites: [id('play:arrive')] }))[0]).toMatch(/no habit of theirs/);
   });
-  it('reads as a sentence', () => expect(habitText(habit({ kind: 'look', what: 'utility toward B', who: undefined, out: 'B' }))).toBe('With most early utility going toward B, they go B'));
+  it('fills in a forgotten citation, but never one that puts a player somewhere else', () => {
+    const c = { phase: 'attack' as const, title: 'Watch the link', do: 'Zed waits at Mid Link.', why: 'Expect that.', cites: [id('play:empty')] };
+    const full = { ...c, cites: complete(K, c, 'attack') }; expect(full.cites).toContain(id('start:Zed:cypher')); expect(problems(K, full)).toEqual([]);
+    expect(problems(K, call({ do: 'Zed waits at B Main.', cites: [id('start:Zed:cypher'), id('route:B')] })).join()).toMatch(/puts Zed and B Main together/);
+  });
+  it('refuses the mistakes a small model made on the first real plan', () => {
+    const near = { ...K, evidence: [...K.evidence, { id: 'W98', key: 'play:tradeDef', group: 'works' as const, text: 'Keep a teammate within 10 m.', brief: 'Keep a teammate within 10 m.', chip: '', phase: 'defend' as const, side: 'def' as const }] };
+    expect(problems(near, call({ do: 'Stay within 10 m at B Main.', cites: ['W98', id('route:B')] }))).toEqual([]);
+    expect(problems(near, call({ do: 'Stay 10m apart at B Main.', cites: ['W98', id('route:B')] })).join()).toMatch(/apart where the evidence says within 10 m/);
+    expect(problems(K, call({ cites: [id('route:B'), id('play:arrive'), id('play:empty')] })).join()).toMatch(/mixes advice/);
+    expect(problems(K, call({ why: 'That makes B weak.' })).join()).toMatch(/calls something weak/);
+    expect(problems(K, call({ do: 'Zed holds the angle, so watch him.', cites: [id('start:Zed:cypher'), id('route:B')] })).join()).toMatch(/he or she/);
+    expect(problems(K, { ...call({}), phase: 'mirror' }).join()).toMatch(/your own habits but cites none/);
+  });
+  it('refuses the mistakes a large model kept making', () => {
+    const lean = { ...K, evidence: [...K.evidence, { id: 'L98', key: 'play:out', group: 'leans' as const, text: 'Play the spike from 15 m or more.', brief: 'Play the spike from 15 m or more: looks useful, not proven.', chip: '', phase: 'plant' as const, side: 'atk' as const }] }, c = { title: 'Your plant', why: 'It is a default.', cites: ['L98'] };
+    expect(problems(lean, { ...c, do: 'Play the spike from fifteen meters or more. It is not proven.' })).toEqual([]);
+    expect(problems(lean, { ...c, do: 'Do not play the spike from fifteen meters.' }).join()).toMatch(/not to do something that leaned useful/);
+    expect(problems(lean, { ...c, do: 'Play the spike for twelve seconds.' }).join()).toMatch(/uses 12/);
+    expect(problems({ ...K, evidence: [...K.evidence, { id: 'Y98', key: 'look:x', group: 'you' as const, text: 'You go B.', brief: 'You go B.', chip: '', phase: 'mirror' as const }] }, { ...call({ title: 'Mix it up', do: 'Change it.', why: 'Foes read your habit.', cites: ['Y98'] }), phase: 'mirror' }).join()).toMatch(/say what they could do/);
+    expect(problems(K, call({ title: 'Shift the B Site Setup' }))).toEqual([]);
+  });
+  it('takes a summary only if it is one, else keeps the built-in one', () => {
+    const good = 'Defend by saving utility until they arrive. Attack from two sides with a teammate close. Retake early and together.', { idea, calls } = plainPlan(K);
+    expect(goodIdea(good)).toBe(true); expect(goodIdea(idea)).toBe(true);
+    for (const bad of ['Foes Strategy Summary vs Us', 'Sum the plan up for the team in three short sentences: how you defend, how you attack, what matters most. Say what to do. No numbers.', Array(12).fill('Trade the first death with a teammate close by.').join(' ')]) {
+      expect(goodIdea(bad)).toBe(false); expect(ideaFor(K, bad, calls)).toBe(idea);
+    }
+  });
+  it('refuses your own setup told as theirs', () => {
+    const mine = { ...K, evidence: [...K.evidence, { id: 'Y97', key: 'start:Ana', group: 'you' as const, text: 'Ana sets up at A Main.', brief: 'Ana sets up at A Main.', chip: '', phase: 'mirror' as const }] }, c = { title: 'Answer', why: '', cites: ['Y97', id('route:B')] };
+    expect(problems(mine, { ...c, do: 'They will likely set up at A Main.' }).join()).toMatch(/says of them what the evidence says of you \(A Main\)/);
+    expect(problems(mine, { ...c, do: 'They can expect you at A Main.' })).toEqual([]);
+    expect(problems(mine, { ...c, do: 'They come through B Main.' })).toEqual([]);
+  });
+  it('refuses a claim about their pace that the evidence contradicts', () => {
+    const late = { ...K, evidence: [...K.evidence, { id: 'T98', key: 'pace', group: 'them' as const, text: 'They reach a site later than most teams.', brief: 'They reach a site later than most teams.', chip: '', phase: 'defend' as const }] };
+    expect(problems(late, call({ why: 'Foes hit B Main early and push fast.' })).join()).toMatch(/they hit early, but the evidence says/);
+    expect(problems(late, call({ why: 'They hit B Main late.' }))).toEqual([]);
+  });
+  it('refuses thrown-out advice unless it says no to it', () => {
+    expect(problems(K, call({ do: 'Fake first, then go B Main.' }))[0]).toMatch(/faking/);
+    expect(problems(K, call({ do: 'Do not bother to fake. Go B Main.' }))).toEqual([]);
+  });
 });
 
 const drill = (game: number, n: number, type: Drill['type'], right: boolean) => ({ game, n, type, right }) as unknown as Drill;

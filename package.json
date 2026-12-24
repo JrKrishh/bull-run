@@ -3,12 +3,13 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Drill Cloud9's players on an opponent's real VALORANT rounds until they can read them.",
+  "description": "An AI strategist for VALORANT: studies an opponent's past matches and builds a game plan whose every claim is checked.",
   "author": "Boopathi Raja",
   "license": "MIT",
   "scripts": {
     "prep": "node prep/build.ts",
     "prep:quick": "node prep/build.ts --quick",
+    "plans": "node prep/plans.ts",
     "dev": "vite --port 5400 --strictPort",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run"

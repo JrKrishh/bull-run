@@ -6,10 +6,12 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Game } from './extract.ts';
-import { counters, hits } from './counter.ts';
-import { forecast, heldGames, type Habit } from './forecast.ts';
+import { forecast, heldGames, TEAMWIDE, type Habit } from './forecast.ts';
+import { judge, measure } from './plays.ts';
 import { listGames, predict } from './predict.ts';
 import { CELL, econ, landing, loadCallouts, lookOf, nearest, opFight, sitePause, sitesOf, transforms, traps, trim, utilityToward } from './round.ts';
+import { attackPlan } from './strategy.ts';
+import { styles } from './style.ts';
 
 const MAX_GAMES_PER_DECK = 16, MAX_MOMENTS = 60; // per deck, for each of the movement and aim drills
 
@@ -79,12 +81,12 @@ export async function aggregate(out: string) {
 
   // Predictions made from earlier matches only (also writes profiles/ and model.json).
   const pred = await predict(out);
-  // What each habit is worth next match, and what went with stopping hits. Both checked on later matches.
-  const games = listGames(out), next = forecast(games, callouts, rasters);
-  writeFileSync(path.join(out, 'forecast.json'), JSON.stringify({ habits: next.metrics, counters: counters(hits(games, callouts)) }));
+  // What each habit is worth next match, how each team plays, and which advice works. All checked on later matches.
+  const games = listGames(out), next = forecast(games, callouts, rasters), style = styles(games, callouts);
+  writeFileSync(path.join(out, 'forecast.json'), JSON.stringify({ habits: next.metrics, style: style.better, routes: next.routes, advice: judge(measure(games, callouts)) }));
   /** Only today's roster: a habit of a player who left says nothing about the next match. */
   const named = (teamId: string, h: Habit) => {
-    const { id, ...rest } = h; if (h.kind === 'look' || h.kind === 'buy') return [{ ...rest, what: id }];
+    const { id, ...rest } = h; if (TEAMWIDE.has(h.kind)) return [{ ...rest, what: id }];
     const [pid, what] = id.split('|'), who = teamNames.get(teamId)?.players.get(pid); return who ? [{ ...rest, who, what }] : [];
   };
 
@@ -102,7 +104,7 @@ export async function aggregate(out: string) {
     list.sort((a, b) => b.date.localeCompare(a.date));
     const use = list.slice(0, MAX_GAMES_PER_DECK);
     const deck: any = { team: { id: teamId, name: teamNames.get(teamId)?.name }, map, games: [], drills: [], rounds: { atk: 0, def: 0 },
-      held: heldGames(use.length), habits: (next.habits.get(key) ?? []).flatMap(h => named(teamId, h)) };
+      style: style.of(teamId, map), hits: [], roster: [], held: heldGames(use.length), habits: (next.habits.get(key) ?? []).flatMap(h => named(teamId, h)) };
     const moments = pred.moments.get(key) ?? [], pick = new Set<object>();
     for (const type of ['next', 'aim']) moments.filter(m => m.type === type && m.model).reverse().filter((_, i, a) => i % Math.max(1, Math.floor(a.length / MAX_MOMENTS)) === 0).slice(0, MAX_MOMENTS).forEach(m => pick.add(m));
     for (const { file } of use) {
@@ -113,12 +115,15 @@ export async function aggregate(out: string) {
       const mine = g.players.map((p, i) => (p.team === teamId ? i : -1)).filter(i => i >= 0);
       const theirs = g.players.map((p, i) => (p.team !== teamId ? i : -1)).filter(i => i >= 0);
       const players = g.players.map(p => ({ name: p.name, agent: p.agent, us: p.team === teamId }));
+      // Today's roster with the agent each last played here.
+      for (const p of g.players) if (p.team === teamId && teamNames.get(teamId)?.players.has(p.id) && !deck.roster.some((q: any) => q.name === p.name)) deck.roster.push({ name: p.name, agent: p.agent });
       for (const r of g.rounds) {
         const attacking = r.atk === teamId;
         attacking ? deck.rounds.atk++ : deck.rounds.def++;
         const base: any = { game: gi, n: r.n, side: attacking ? 'atk' : 'def', econ: econ(r, mine), oppEcon: econ(r, theirs), win: r.win === teamId, players };
         for (const m of moments) if (m.n === r.n && m.file === `${g.seriesId}-${g.gameNumber}` && pick.has(m)) { const { file: _f, ...d } = m; deck.drills.push({ ...base, ...d }); }
 
+        if (attacking && sites.length) { const hit = attackPlan(r, mine, cs, sites); if (hit.t != null && hit.t >= 8000) deck.hits.push([gi, r.n, Math.round(hit.t / 100) / 10, hit.site, base.econ]); }
         if (attacking && r.plant && sites.length) {
           const site = nearest(sites, r.plant.x, r.plant.y);
           const freeze = sitePause(r, mine, site);

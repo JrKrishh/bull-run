@@ -1,15 +1,15 @@
-// Read the Round: the screens around the drill (setup, session, results, coach board).
+// Read the Round: the game plan is the home screen; practice (drills, results, coach board) sits behind it.
 import { loadDeck, loadIndex, loadMap, titleCase, type Deck, type DrillType, type Index } from './data.ts';
-import { showCard } from './card.ts';
 import { modelRight, runDrill, type Result } from './drill.ts';
 import { evidence, practiceDeck, type Evidence } from './habits.ts';
 import { formFor, forms, gain } from './matchday.ts';
+import { showPlan } from './plan.ts';
 import { showPlayers } from './players.ts';
 import { showReads } from './reads.ts';
 import * as srs from './srs.ts';
 import { app, esc, h, pct, running, saveSel, sel, TYPE_INFO } from './ui.ts';
 
-type Screen = 'setup' | 'card' | 'players' | 'reads' | 'board';
+type Screen = 'plan' | 'setup' | 'players' | 'reads' | 'board';
 function renderWho() {
   const p = srs.current();
   document.getElementById('who')!.innerHTML = p ? `Drilling as <b>${esc(p.name)}</b> · ${esc(p.role)}` : 'No player picked';
@@ -17,7 +17,7 @@ function renderWho() {
 function nav(screen: Screen) {
   document.querySelectorAll<HTMLButtonElement>('.navbtn').forEach(b => b.classList.toggle('on', b.dataset.nav === screen));
   running.stop?.(); running.stop = null;
-  ({ setup: showSetup, card: showCard, players: showPlayers, reads: showReads, board: showBoard })[screen]();
+  ({ plan: showPlan, setup: showSetup, players: showPlayers, reads: showReads, board: showBoard })[screen]();
 }
 document.querySelectorAll<HTMLButtonElement>('.navbtn').forEach(b => (b.onclick = () => nav(b.dataset.nav as Screen)));
 
@@ -34,7 +34,7 @@ async function showSetup() {
       <div class="row"><input id="pname" placeholder="Player name"><select id="prole">${srs.ROLES.map(r => `<option>${r}</option>`).join('')}</select></div>
       <div class="row"><button class="ghost" id="padd">Add player</button></div>
       <p class="note">Progress is kept in this browser, per player and per opponent.</p></section>
-    <section class="col"><h2>2 · Opponent to scout</h2><input id="tsearch" placeholder="Search a team (try Sentinels, G2, Cloud9 for self-scouting)">
+    <section class="col"><h2>2 · Opponent</h2><input id="tsearch" placeholder="Search a team (try Sentinels, G2, Cloud9 for self-scouting)">
       <div class="list" id="tlist" style="margin-top:10px"></div></section>
     <section class="col"><h2>3 · Map and drills</h2><div id="mapside" class="note">Pick an opponent.</div></section>
   </div>`);
@@ -152,7 +152,7 @@ function showSummary(deck: Deck, results: Result[]) {
 
 // ---------- Coach board ----------
 async function showBoard() {
-  if (!sel.team || !sel.map) { app.replaceChildren(h(`<div class="empty">Pick an opponent and map on the Drill screen first.</div>`)); return; }
+  if (!sel.team || !sel.map) { app.replaceChildren(h(`<div class="empty">Pick an opponent and map on the Game plan screen first.</div>`)); return; }
   const deck = await loadDeck(sel.team, sel.map);
   // The habits worth knowing: the most common pattern per drill type, with their round counts.
   const habits = new Map<string, { ev: Evidence; n: number; type: DrillType }>();
@@ -179,10 +179,10 @@ async function showBoard() {
     <h2 style="margin:28px 0 6px">Is the practice working?</h2>
     ${tested.length ? `<table><tr><th>Match-day test</th><th>Before</th><th>After</th><th>Model, same rounds</th></tr>${tested.map(({ p, t }) => `<tr><td class="hab">${esc(p.name)}</td><td class="c">${t[0].right} / ${t[0].of}</td><td class="c">${t[1] ? `${t[1].right} / ${t[1].of}` : '-'}</td><td class="c">${t.map(x => `${x.model} / ${x.modelOf}`).join(' then ')}</td></tr>`).join('')}</table>
       ${g ? `<p class="note">Together: ${pct(g.before)} before, ${pct(g.after)} after, on rounds nobody had seen. ${g.real ? 'That is more than luck would usually give.' : 'That could still be luck: more players or more reads would settle it.'}</p>` : ''}`
-      : '<p class="note">No match-day tests yet. Each player takes one before practising and one after, from the Drill screen.</p>'}
+      : '<p class="note">No match-day tests yet. Each player takes one before practising and one after, from the Practice screen.</p>'}
   </div>`);
   app.replaceChildren(el);
 }
 
 renderWho();
-nav('setup');
+nav('plan');

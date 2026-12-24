@@ -10,7 +10,7 @@ export const running: { stop: (() => void) | null } = { stop: null };
 
 const KEY = 'read-the-round.sel';
 const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } })();
-export const sel = { team: (saved.team ?? '') as string, map: (saved.map ?? '') as string, types: new Set<DrillType>(saved.types ?? ['site', 'next', 'aim', 'op', 'trap']) };
+export const sel = { us: (saved.us ?? '79') as string, team: (saved.team ?? '') as string, map: (saved.map ?? '') as string, types: new Set<DrillType>(saved.types ?? ['site', 'next', 'aim', 'op', 'trap']) };
 export const saveSel = () => localStorage.setItem(KEY, JSON.stringify({ ...sel, types: [...sel.types] }));
 
 export const TYPE_INFO: Record<DrillType, [string, string]> = {

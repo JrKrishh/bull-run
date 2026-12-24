@@ -7,7 +7,7 @@ const SLIDE = 1200;
 
 export interface PlayerAt { s: number; x: number; y: number; alive: boolean; seenAgo: number }
 
-export function playersAt(d: Drill, t: number): PlayerAt[] {
+export function playersAt(d: Pick<Drill, 'players' | 'snaps' | 'kills'>, t: number): PlayerAt[] {
   const out: PlayerAt[] = [];
   for (let s = 0; s < d.players.length; s++) {
     let a: (number | null)[] | null = null, b: (number | null)[] | null = null;

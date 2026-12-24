@@ -14,7 +14,7 @@ export async function showReads() {
   const tips = tendencies(rs);
   const el = h(`<div class="screen board"><div class="evid">MY READS${p ? ` · ${esc(p.name.toUpperCase())}` : ''}</div>
     <h2 style="margin:6px 0 16px">What your own answers say about you</h2>
-    ${!p ? '<p class="note">Pick a player on the Drill screen first.</p>' : !rs.length ? '<p class="note">No reads yet. Finish a few drills and this fills in.</p>' : `
+    ${!p ? '<p class="note">Pick a player on the Practice screen first.</p>' : !rs.length ? '<p class="note">No reads yet. Finish a few drills and this fills in.</p>' : `
     <table><tr><th>Drill</th><th>You</th><th>Your last 10</th><th>Model, same rounds</th></tr>${(Object.keys(TYPE_INFO) as DrillType[]).map(row).join('')}</table>
     <div class="tips">${tips.length ? tips.map(t => `<div class="tip ${t.kind}">${esc(t.text)} <small>(${t.n} reads)</small></div>`).join('') : `<p class="note">${rs.length} reads so far. Patterns show up from about 8 reads of one kind.</p>`}</div>
     <p class="note">Your next session leans toward the kinds of rounds you have been getting wrong.</p>`}

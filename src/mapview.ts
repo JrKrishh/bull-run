@@ -181,6 +181,11 @@ export class MapView {
     c.font = '700 11px Bahnschrift, "Segoe UI", sans-serif'; c.fillStyle = color; c.textAlign = 'center'; c.fillText(`${name} ${Math.round(p * 100)}%`, sx, sy - r - 7);
   }
 
+  /** Small text at a screen position. */
+  note(sx: number, sy: number, text: string, color: string, alpha = 1) {
+    const c = this.ctx; c.globalAlpha = alpha; c.font = '600 10px Bahnschrift, "Segoe UI", sans-serif'; c.fillStyle = color; c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillText(text, sx, sy); c.globalAlpha = 1;
+  }
+
   cross(x: number, y: number, color: string, size = 6) {
     const c = this.ctx, [sx, sy] = this.toScreen(x, y);
     c.strokeStyle = color; c.lineWidth = 2.5;
