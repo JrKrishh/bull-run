@@ -24,10 +24,10 @@ export function turns(plan: number, q: Rule): string {
 }
 
 export interface Line { key: string; plan: number; now: number; yes: number; n: number; last: boolean | null; turn: 'up' | 'down' | null }
-/** Every thing on the card with what today did to it. `seen`: for each full-buy round so far, the keys that were seen. */
+/** Every thing on the card with what today did to it. `seen`: for each full-buy round so far, the keys that were seen. What the plan has no number for is left out: today's plan must never fill in for one made before a past match. */
 export function read(deck: Deck, F: ForecastFile, side: Side, seen: string[][], plan = deck.today.plan): Line[] {
-  return keysOf(deck, side).map(key => {
-    const q = F.today.kinds[kindOf(key)], p = plan[key] ?? deck.today.plan[key], yes = seen.filter(r => r.includes(key)).length, last = !!seen.at(-1)?.includes(key), v = now(p, q.rule, yes, seen.length, last);
+  return keysOf(deck, side).filter(k => k in plan).map(key => {
+    const q = F.today.kinds[kindOf(key)], p = plan[key], yes = seen.filter(r => r.includes(key)).length, last = !!seen.at(-1)?.includes(key), v = now(p, q.rule, yes, seen.length, last);
     return { key, plan: p, now: v, yes, n: seen.length, last: q.rule?.last ? last : null, turn: p < 0.5 && v >= 0.5 && q.up.holds ? 'up' : p >= 0.5 && v < 0.5 && q.down.holds ? 'down' : null };
   });
 }

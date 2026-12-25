@@ -13,7 +13,8 @@ Pick your team, the opponent and the map. You get a plan in four parts: when the
 7. **Your own rounds.** The same plays, held against your team's last games on the map: how often you did each one, how often every team does, and the rounds you lost without it, ready to watch.
 8. **A timeout card.** Tick what the opponent did in each full-buy round, and it says what today changes in the plan and what it does not. It prints as one page with the calls, because players may not use devices in a match and coaches may read from paper. Or replay any of their real matches round by round and watch the card change its mind.
 9. **Where are they?** Put down the opponents you can see, set the clock, and the app finds the earlier rounds that looked like that: where the others were, which site was hit and how soon, and the rounds themselves to watch. Any round you are watching can be stopped and searched the same way, and a real moment can show where everybody really was.
-10. **Ask it.** "What if they get the Operator?" shows the matching evidence at once. The AI's answer follows, from the same evidence and through the same checker (4 to 10 s with a 4-billion-parameter model on a laptop); one that still fails after a rewrite is not shown.
+10. **Call the match.** Pick a match they have already played and watch it as if it were live. Before each round, and about every ten seconds in it, the app says what they will do next: where each player will be, which site they are going to hit, where the defenders set up, whether there will be an Operator or a trap. Then you watch it happen, every call gets a tick or a cross, and the score is kept next to the simplest guess.
+11. **Ask it.** "What if they get the Operator?" shows the matching evidence at once. The AI's answer follows, from the same evidence and through the same checker (4 to 10 s with a 4-billion-parameter model on a laptop); one that still fails after a rewrite is not shown.
 
 No model installed? The plan still works: the same evidence written out in plain words, and questions find the evidence without AI.
 
@@ -197,6 +198,31 @@ Then we hid players and asked it to find them. One to three players nearest to t
 It promised 56% for the first line and 76% for the second, so its percentages can be read as they are. For defenders it is only a hint, and the app says so; from defenders alone it guessed the site worse than "the nearest one" (61% against 65%), so the app does not show that. An opponent has rarely stood in exactly the same places before, so most rounds it finds are other teams'. Their own count double and are shown first.
 
 Tried and dropped: walking distance around walls instead of straight lines (no better), and a team's own earlier pistol rounds as a guide to its next pistol (no better than the map's usual).
+
+## Calling a match before it happens
+
+"Call the match" plays back a real match and speaks first. `src/ahead.ts` takes where everybody was last seen, finds the earlier moments on that map in which a player stood there, came from there and had teammates and opponents in similar places, and looks at where those players were ten seconds later. The site comes from whole rounds that looked like this one, minus a little for each defender standing close to it. It sees all ten players, as an observer or a coach watching back does; a player in the match sees less.
+
+Two things keep it honest. It searches only matches played before this one, and says so when there are fewer than 20 on the map. And within the round it reads only what had been logged by that second: the feed has gaps, and the replay slides a dot toward its next sighting, so using the replay's positions would have given the future away. Tests change what comes later, and the calls must not move.
+
+Latest 30% of matches (`npm run prep` repeats this, `prep/ahead.ts`):
+
+| Which site they hit, called | Calls | Right | It said | Their usual site | Nearest site |
+|---|---|---|---|---|---|
+| In the first 10 s | 497 | **67%** | 70% | 48% | 56% |
+| 10 to 30 s in | 771 | **72%** | 72% | 47% | 64% |
+| 30 to 50 s in | 388 | **78%** | 75% | 48% | 68% |
+| Later | 246 | **89%** | 79% | 48% | 82% |
+
+| Where a player is ten seconds later (17,633 calls) | Right | Simplest guess |
+|---|---|---|
+| First place named | **43%** | 35% they stay where they are |
+| One of the three places named | **76%** | 64% the three nearest places |
+| Calls drawn as sure ones (2,160) | **68%** | it said 62% |
+
+"They hit a site in the next ten seconds": said 3%, came 2%; said 28%, came 26%; said 65%, came 65%. Where a defender sets up is the model in the next section: one of its three places is right 62% of the time, the usual three 47%.
+
+So the site is worth listening to, and a single player's next step is a lean, not a promise. A call is only made when somebody has just been seen, because the feed can go quiet for ten seconds; a call nobody can check is not scored. Tried and dropped: earlier rounds of the same match, the team's own rounds counting more, who carries the spike, and utility. None made the calls better.
 
 ## How good are the predictions?
 

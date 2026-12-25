@@ -108,6 +108,15 @@ export interface Trust {
   rule: { last: boolean; k: [number, number] } | null; gain: number; again: Record<'early' | 'late', { came: number; plan: number; rounds: number }>;
   up: { plan: number; card: number; came: number; rounds: number; holds: boolean }; down: Trust['up'];
 }
+/** "Call the match", checked on later matches (prep/ahead.ts). Shares: first: the first place named was right; three: one of the first three; near: one of the three nearest places; stay: they had not moved on; close, stayClose: within 10 m of the arrow, or of where they stood. sure: only the calls drawn as sure ones. */
+export interface AheadCheck {
+  moments: number; move: { n: number; first: number; three: number; near: number; stay: number; close: number; stayClose: number; said: number; sure: { n: number; said: number; came: number } };
+  site: { from: number; to: number; n: number; right: number; said: number; usual: number; near: number }[]; soon: { from: number; to: number; n: number; said: number; came: number }[];   // from, to: seconds into the round; and the chance given
+}
+export const loadAhead = () => get<AheadCheck | null>('/local-data/ahead.json');
+/** Said before each round of a match (prep/predict.ts): for each defender (slot) the three likeliest places to set up, as [callout, percent, ...], and where they stood. */
+export interface SetupFile { learned: number; rounds: Record<string, [slot: number, top: number[], was: number][]> }
+export const loadSetups = (seriesId: string, gameNumber: number) => get<SetupFile>(`/local-data/setups/${seriesId}-${gameNumber}.json`);
 export const loadForecast = () => get<ForecastFile>('/local-data/forecast.json');
 export const loadModel = () => get<any>('/local-data/model.json');
 export const loadSpots = (teamId: string, map: string) => get<{ players: PlayerSpots[] }>(`/local-data/spots/${teamId}__${map}.json`);

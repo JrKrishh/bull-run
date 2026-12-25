@@ -18,7 +18,9 @@ export const MOVE_FEATURES = ['league habit from here', 'this agent’s habit', 
 
 export interface SiteRead { p: Record<string, number>; why: { name: string; v: number }[]; rounds: number }
 export interface Moment { [k: string]: any } // a ready-made "where next" or "which way do they shoot" drill
-export interface Predictions { site: Map<string, SiteRead>; moments: Map<string, Moment[]>; plan: Map<string, string> }
+/** Said before a round: a defender (slot), the three likeliest places with their chance in percent, and where they stood. Places are numbers in the callout table. */
+export type SetupCall = [slot: number, top: number[], was: number];
+export interface Predictions { site: Map<string, SiteRead>; moments: Map<string, Moment[]>; plan: Map<string, string>; setups: Map<string, { learned: number; rounds: Record<number, SetupCall[]> }> }
 
 const bucket = (t: number) => (t < 15000 ? 0 : t < 35000 ? 1 : 2);
 const sideOf = (r: Round, team: string) => (r.atk === team ? 'atk' : 'def');
@@ -96,7 +98,7 @@ export function run(games: GameRef[], callouts: Map<string, Callout[]>, set: Set
   const calib = Array.from({ length: 5 }, () => ({ n: 0, p: 0, hit: 0 }));
   const centre = new Map<string, { n: number; x: number; y: number }>();           // where people stand in each callout
   const been = new Map<string, { x: number; y: number }[]>();                      // player's earlier "10 s later" spots
-  const pred: Predictions = { site: new Map(), moments: new Map(), plan: new Map() };
+  const pred: Predictions = { site: new Map(), moments: new Map(), plan: new Map(), setups: new Map() };
   const shots = new Map<string, number[][]>();                                     // a player's earlier fights from each callout: [x, y, target x, target y]
   const gunStat = new Map<string, Map<string, { w: number; l: number; rounds: number; kills: number; hits: number; head: number; dmg: number }>>();
   const gunLeague = new Map<string, { w: number; l: number; rounds: number; kills: number; hits: number; head: number }>();
@@ -199,6 +201,8 @@ export function run(games: GameRef[], callouts: Map<string, Callout[]>, set: Set
         const a = posNear(r, s, 3000, 3000), pl = g.players[s]; if (!a) continue;
         const at = nearest(cs, a[0], a[1]).name, keys = [g.map, `${g.map}|${pl.agent}`, `${D.id}|${g.map}|${pl.agent}`, `${g.gameId}|${pl.id}`], lv = start.levels(keys);
         if (test) { M.start.add('what defenders usually do', lv[0], at); M.start.add('plus the agent', lv[1], at); M.start.add('plus this team’s past', lv[2], at); M.start.add('plus earlier rounds this match', lv[3], at); }
+        const place = (n: string) => cs.findIndex(c => c.name === n), best = top(lv[3], 3);
+        if (best.length) { let o = pred.setups.get(file); if (!o) pred.setups.set(file, (o = { learned: gi, rounds: {} })); (o.rounds[r.n] ??= []).push([s, best.flatMap(([n, p]) => [place(n), Math.round(100 * p)]), place(at)]); }
         later.push(() => start.learn(keys.slice(0, 3), at));
         start.learnAt(3, keys[3], at);   // earlier rounds of this same match are fair to use live, and help the most
         prof.get(D.id)!.def.push({ s, start: at });
@@ -361,6 +365,8 @@ export async function predict(out: string) {
   const t0 = Date.now(), games = listGames(out), R = run(games, loadCallouts(out));
   writeProfiles(out, R);
   writeFileSync(path.join(out, 'model.json'), JSON.stringify(R.metrics));
+  const dir = path.join(out, 'setups'); mkdirSync(dir, { recursive: true });
+  for (const [id, o] of R.pred.setups) writeFileSync(path.join(dir, `${id}.json`), JSON.stringify(o));
   console.log(`predict: ${games.length} games, ${R.pred.site.size} site reads, ${[...R.pred.moments.values()].reduce((a, l) => a + l.length, 0)} movement and aim moments, ${((Date.now() - t0) / 1000).toFixed(1)}s`);
   return R.pred;
 }

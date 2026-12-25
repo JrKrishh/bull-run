@@ -15,7 +15,7 @@ const label = (key: string) => NAME[kindOf(key)](siteOf(key)), full = (d: Deck, 
 
 /** Rounds on the card: the ticked ones, or as much of a real match as has been shown. */
 const seenOf = (d: Deck, s: Side) => (state.real < 0 ? state.ticks[s] : full(d, s).slice(0, state.shown).map(r => r[2]));
-const planOf = (d: Deck) => (state.real < 0 ? d.today.plan : { ...d.today.plan, ...d.today.games[state.real].before });
+const planOf = (d: Deck) => (state.real < 0 ? d.today.plan : d.today.games[state.real].before);
 
 export function timeoutTab(deck: Deck, F: ForecastFile, plan: Plan): string {
   const key = `${deck.team.id}${deck.map}`; if (state.key !== key) Object.assign(state, { key, ticks: { atk: [], def: [] }, real: -1, shown: 0 });
@@ -25,7 +25,7 @@ export function timeoutTab(deck: Deck, F: ForecastFile, plan: Plan): string {
   return `<div class="tcard"><div class="tbar"><button class="chip ${side === 'atk' ? 'on' : ''}" data-side="atk">They attack</button><button class="chip ${side === 'def' ? 'on' : ''}" data-side="def">They defend</button>
       <select data-real title="Tick it yourself, or replay a real match"><option value="-1">Tick it yourself</option>${deck.today.games.map((g, i) => (g.tape.length ? `<option value="${i}" ${i === state.real ? 'selected' : ''}>Replay: vs ${esc(deck.games[i].opp)}, ${new Date(deck.games[i].date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })}</option>` : '')).join('')}</select>
       <button class="ghost" data-print>Print the card</button></div>
-    <p class="note">${real ? 'The plan column is what the app expected before this match. Click a round number to watch it.' : 'Count only rounds where both teams have a full buy. Add a round, then tick what they did in it.'}</p>
+    <p class="note">${real && !L.length ? 'The app had seen too little of them on this map to have a plan before this match.' : real ? 'The plan column is what the app expected before this match; what it could not say yet is left out. Click a round number to watch it.' : 'Count only rounds where both teams have a full buy. Add a round, then tick what they did in it.'}</p>
     <div class="grid"><table class="mini"><tr><th></th>${head}<th class="sum">Plan</th><th class="sum">Now</th></tr>${L.map(row).join('')}</table></div>
     <div class="tbar"><button class="cta" data-add ${real && state.shown >= tape.length ? 'disabled' : ''}>${real ? 'Next round' : 'Add a round'}</button>${seen.length ? '<button class="ghost" data-undo>Take one back</button>' : ''}</div>
     <h3>Say in the timeout</h3>
