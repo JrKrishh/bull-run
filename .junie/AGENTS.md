@@ -5,7 +5,7 @@ Read `CLAUDE.md` in the project root first: it has the layout and the rules of t
 ## Never
 - Never open, copy, print or upload anything under `local-data/` or `../stl-grid-data`. It is licensed GRID data.
 - No Brave mode in this folder: it skips the `.aiignore` question. An unattended run (`junie --task`) works in a
-  second copy of the code, which has no data in it: `git worktree add ../read-the-round-junie`.
+  second copy of the code that has no data in it or beside it: `git worktree add -b junie ~/junie/read-the-round`.
 - Do not commit and do not push. Leave the change in the working tree for review.
 - Do not add packages. The app has one dependency (`three`).
 
