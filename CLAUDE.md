@@ -34,6 +34,8 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - `server/strategist.ts` — Vite plugin, `/api/strategist`: Claude CLI composes phase by phase (`writePhase`); a small Ollama model only explains the built-in calls one by one (`explain`), because it invents tactics when it composes. Checker, one repair, else the built-in call stands (`Call.plain`). Cached in `local-data/plans/`; saved calls cite evidence by name (`nameOf`), so a rebuild or new evidence does not lose them. Renaming an evidence `key` does.
 - `server/gpu.ts` + `prep/plans.ts` — `npm run plans -- --gpu`: one Hugging Face job (vLLM, Qwen3.6 27B, A100) writes all Cloud9 plans, cancelled in `finally` (`tests/gpu.test.ts`, faked network). A force-killed process cannot cancel: the job then runs until its one-hour limit, so stop it by hand. It costs money (about $1 for all 169 plans): ask Yang before a run, and read the first few plans while it writes. `--fresh` rewrites; writing stops after 30 minutes and what is left keeps its last plan. Saved plans are checked again on every read, and a summary that is not one (`goodIdea`) gives way to the built-in summary: read the model's output, not only the pass counts.
 - `src/plan.ts` home screen, `src/watch.ts` replays the rounds behind a call.
+- `src/brief.ts` + `src/briefing.ts` — "Brief the team": the plan as slides (pure, tested: which evidence is filmed, which round, which seconds) and the screen over the plan's own map (`MapView.fly`). It adds no words of its own. `drawRound` / `clockAt` in `src/watch.ts` draw a round for both screens; `over` in `src/replay.ts` is where a round ends (the plant can come after the last kill).
+- `prep/thin.ts` — the check that killed "their weak site" (alone, 5 s).
 - `prep/build.ts` — parallel cached extraction (`local-data/games/.done-v3/`, bump on format change) then aggregate (~6 min).
   `--aggregate-only`, `--quick` (Cloud9's events only).
 - `src/together.ts` + `src/rounds.ts` — "All rounds": many rounds on one clock, the counting (tested) and the screen; pegs are one instanced mesh (`Stage.crowd`), figures only for the one round that is singled out.
@@ -54,6 +56,7 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - A player's own history adds ~0 to 10-second movement, aim and gun-fight predictions. Do not claim otherwise in text.
 - A trade is likelier with a teammate close, but winning more rounds with it is not proven: never list it under "works".
 - Today's rounds beat the plan only for traps and the Operator. Never tell a coach to follow the site, fakes, lurks or first fights of the current match, and never say a timeout wins the next round.
+- Where and when an opponent leaves a site thin is not theirs: their own past picks no better than the map's usual (`prep/thin.ts`, 25 Dec). Do not build a "test your hit against their rounds" that recommends a site or time.
 - Never guess the site from where defenders stand: the nearest site is a better guess. Hidden defenders are only a hint.
 - Set-up, first smoke spot and place in their own hit are personal habits. Crosshair direction, peeks, entries, defensive holds and after-plant spots follow the map: show the count and the usual, never a forecast for the player, and never call a spot the best one.
 - There is no crosshair track and no smoke landing in GRID. Never write as if there were.

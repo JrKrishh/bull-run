@@ -24,9 +24,9 @@ const hex = (c: string) => new THREE.Color(c), LOW = hex('#2b3f55'), HIGH = hex(
 const TILT = 0.93;
 /** Put the camera as close as it can be with all these points of a map in the picture, and say where it looks. */
 export function whole(camera: THREE.PerspectiveCamera, points: THREE.Vector3[]): THREE.Vector3 {
-  const p = new THREE.Vector3(), at = new THREE.Vector3(0, points.reduce((s, q) => s + q.y, 0) / points.length, 0), stand = (far: number, z: number) => { at.z = z; camera.position.set(0, at.y + far * Math.sin(TILT), z + far * Math.cos(TILT)); camera.lookAt(at); camera.updateMatrixWorld(); };
+  const p = new THREE.Vector3(), mid = (k: 'x' | 'z') => (Math.min(...points.map(q => q[k])) + Math.max(...points.map(q => q[k]))) / 2, at = new THREE.Vector3(mid('x'), points.reduce((s, q) => s + q.y, 0) / points.length, 0), stand = (far: number, z: number) => { at.z = z; camera.position.set(at.x, at.y + far * Math.sin(TILT), z + far * Math.cos(TILT)); camera.lookAt(at); camera.updateMatrixWorld(); };
   // From far out, where nothing can be behind the camera, moving in while every point stays inside.
-  let best = [900, 0], z = 0; for (let far = 900; far > 10; far *= 0.98) { stand(far, z); let top = -9, foot = 9, side = 0; for (const q of points) { p.copy(q).project(camera); top = Math.max(top, p.y); foot = Math.min(foot, p.y); side = Math.max(side, Math.abs(p.x)); } if (side > 0.95 || top > 0.92 || foot < -0.92) break; best = [far, z]; z -= ((top + foot) / 2) * far * 0.2; }
+  let z = mid('z'), best = [900, z]; for (let far = 900; far > 10; far *= 0.98) { stand(far, z); let top = -9, foot = 9, side = 0; for (const q of points) { p.copy(q).project(camera); top = Math.max(top, p.y); foot = Math.min(foot, p.y); side = Math.max(side, Math.abs(p.x)); } if (side > 0.95 || top > 0.92 || foot < -0.92) break; best = [far, z]; z -= ((top + foot) / 2) * far * 0.2; }
   stand(best[0], best[1]); return at;
 }
 
@@ -83,7 +83,17 @@ export class Stage {
   fit() { if (!this.over) return; const r = this.over.getBoundingClientRect(); this.wide = Math.max(1, r.width); this.high = Math.max(1, r.height); this.gl.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1)); this.gl.setSize(this.wide, this.high, false); this.camera.aspect = this.wide / this.high; this.camera.updateProjectionMatrix(); }
   /** The whole map, tilted. */
   home() {
-    this.near = null; this.controls!.target.copy(whole(this.camera, this.points)); this.controls!.update(); this.camera.updateMatrixWorld();
+    this.near = this.trip = null; this.controls!.target.copy(whole(this.camera, this.points)); this.controls!.update(); this.camera.updateMatrixWorld();
+  }
+  private trip: { from: THREE.Vector3; to: THREE.Vector3; see: THREE.Vector3; then: THREE.Vector3; at: number; ms: number } | null = null;
+  /** Fly to where all these spots can be seen with this many metres around them, or, without any, back to the whole map. A hand on the map ends it. */
+  fly(spots: [number, number][], room: number, ms: number) {
+    const c = this.camera.clone(), then = whole(c, spots.length ? spots.flatMap(([x, y]) => { const p = this.put(x, y, this.map.height(x, y), new THREE.Vector3()); return [-room, room].flatMap(a => [-room, room].flatMap(b => [0, 2].map(up => new THREE.Vector3(p.x + a, p.y + up, p.z + b)))); }) : this.points);
+    this.near = null; this.hands = false; this.trip = { from: this.camera.position.clone(), to: c.position.clone(), see: this.controls!.target.clone(), then, at: performance.now(), ms: Math.max(1, ms) };
+  }
+  private glide() {
+    const q = this.trip; if (!q) return; if (this.hands) { this.trip = null; return; } const k = Math.min(1, (performance.now() - q.at) / q.ms), e = k * k * (3 - 2 * k), see = this.controls!.target;
+    this.camera.position.lerpVectors(q.from, q.to, e); see.lerpVectors(q.see, q.then, e); this.camera.lookAt(see); this.camera.updateMatrixWorld(); if (k === 1) this.trip = null;
   }
 
   /** Where a spot on the ground (`up` metres above it) is on the screen, in CSS pixels. */
@@ -101,7 +111,7 @@ export class Stage {
   get ready() { return !!this.model; }
   /** How much larger than life figures are drawn, so that they can be seen from far away. */
   get size() { return Math.max(1, Math.min(FIGURE, this.high * 0.09) / (1.8 * this.scale)); }
-  begin() { for (const f of this.crew.values()) f.used = false; if (this.pegs) this.pegs.count = 0; }
+  begin() { this.glide(); for (const f of this.crew.values()) f.used = false; if (this.pegs) this.pegs.count = 0; }
   private pegs: THREE.InstancedMesh | null = null;
   /** How much larger than life a peg is drawn. */
   get pegSize() { return Math.max(1, 17 / (1.8 * this.scale)); }

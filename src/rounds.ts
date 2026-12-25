@@ -87,7 +87,7 @@ export async function showRounds(): Promise<void> {
   const soon = () => { said = ''; draw(); };
   const play = () => {
     if (!one) return; const o = one, was = playing, at = Math.min(t, Math.max(0, o.r.len - 5000)); playing = false;
-    stop = watch(view, $('.stage'), deck, { key: 'like:', group: 'them', text: `From ${fmtTime(SPAN - Math.max(0, at - 3000))} on the clock, both teams.`, seen: [[o.g, o.r.n, 0, 0, Math.max(3000, at)]] }, () => { stop = null; playing = was; soon(); }, { back: 'Back to all rounds' });
+    stop = watch(view, $('.stage'), deck, { key: 'like:', group: team === us ? 'you' : 'them', text: `From ${fmtTime(SPAN - Math.max(0, at - 3000))} on the clock, both teams.`, seen: [[o.g, o.r.n, 0, 0, Math.max(3000, at)]] }, () => { stop = null; playing = was; soon(); }, { back: 'Back to all rounds' });
   };
   // The list is written again every second, so a press counts at once: the button may be gone by the time it is let go.
   const press = (e: Event) => {

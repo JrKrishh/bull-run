@@ -146,8 +146,9 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .planpage { display: grid; grid-template-columns: 1fr 560px; width: 100%; min-height: 0; }
 .planpage .stage canvas { top: 84px; height: calc(100% - 136px); }
 .planpage .side { padding: 0; gap: 0; overflow: auto; }
-.pick { position: absolute; left: 16px; top: 14px; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 14px; z-index: 1; }
-.pick select { font-size: 15px; font-weight: 600; max-width: 230px; background: rgba(18, 26, 35, 0.92); }
+.pick { position: absolute; left: 16px; right: 16px; top: 14px; display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 14px; z-index: 1; }
+.pick { pointer-events: none; } .pick > * { pointer-events: auto; } .pick #map { flex: none; }
+.pick select { font-size: 15px; font-weight: 600; min-width: 0; max-width: 230px; background: rgba(18, 26, 35, 0.92); }
 .idea { padding: 16px 20px 14px; border-bottom: 1px solid var(--line); }
 .idea h2 { margin: 4px 0 6px; font-size: 24px; }
 .idea p { margin: 0; font-size: 16px; line-height: 1.5; }
@@ -232,7 +233,7 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .ask[hidden] { display: none; }
 .times { position: absolute; left: 20px; right: 20px; bottom: 12px; display: none; }
 .times.on { display: block; }
-.watching .times, .watching .pick, .watching .clockbar, .watching .bar { display: none; }
+.watching .times, .watching .pick, .watching .clockbar, .stage.watching .bar { display: none; }
 .finder canvas { touch-action: none; }
 .finder .calls h2 { margin: 6px 0 4px; font-size: 24px; }
 .finder .say .see { margin-left: 0; }
@@ -283,3 +284,14 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .together .run input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .together .run:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; } .together .run input::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 26px; }
 .together .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; } .together .key { display: flex; gap: 14px; margin: 6px 0 10px; font-size: 13px; } .together .who { margin: 4px 0; } .together tr[data-area] { cursor: pointer; } .together tr[data-area]:hover td { background: var(--panel2); } .together th small { display: block; font-weight: 400; } .together .warn { color: var(--warn); }
 @media (max-width: 860px) { .together .stage canvas { top: 150px; height: calc(100% - 250px); } }
+
+/* "Brief the team": the plan on the whole screen (src/briefing.ts) */
+.ihead { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 6px; } .ihead .cta { padding: 9px 16px; }
+.planpage.briefing { position: fixed; inset: 0; z-index: 20; grid-template-columns: minmax(0, 1fr); background: var(--bg); } .briefing .side, .briefing .pick, .briefing .stage .times { display: none; }
+.planpage.briefing .stage { height: 100%; } .planpage.briefing .stage canvas { top: 58px; height: calc(100% - 298px); }
+.btop { position: absolute; left: 24px; right: 24px; top: 10px; display: flex; gap: 8px 12px; align-items: center; z-index: 2; } .btop .gap { flex: 1; } .btop .ghost { padding: 8px 13px; } .btop .cta { padding: 9px 16px; min-width: 84px; }
+.bsay { position: absolute; left: 24px; right: 24px; bottom: 34px; height: 200px; overflow: auto; } .bsay > * { max-width: 1100px; } .bsay small { color: var(--accent); font-size: 14px; } .bsay h2 { margin: 2px 0 8px; font-size: clamp(22px, 2.7vw, 38px); line-height: 1.12; } .bsay p { margin: 0 0 6px; font-size: clamp(15px, 1.35vw, 20px); line-height: 1.4; } .bsay .why { color: var(--dim); font-size: clamp(13px, 1.1vw, 16px); } .bsay ul { margin: 4px 0 0; padding-left: 18px; font-size: clamp(13px, 1.1vw, 16px); line-height: 1.5; color: var(--dim); }
+.brief > .clock { position: absolute; left: 24px; top: 68px; z-index: 2; font-size: 40px; line-height: 1; padding: 6px 12px; margin-left: -12px; border-radius: 8px; background: rgba(11, 16, 22, 0.72); pointer-events: none; } .brief [hidden] { display: none; }
+.breal { margin-top: 10px; padding-left: 12px; border-left: 3px solid var(--warn); } .bsay .breal p { margin: 0 0 3px; font-size: clamp(13px, 1.1vw, 16px); } .breal .tag { margin-right: 6px; }
+.bline { position: absolute; left: 24px; right: 24px; bottom: 12px; display: flex; gap: 5px; } .bline button { flex: 1; height: 16px; padding: 6px 0; border: 0; background: none; } .bline button::before { content: none; } .bline i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; } .bline button { background: linear-gradient(var(--line), var(--line)) center / 100% 4px no-repeat; }
+@media (max-width: 860px) { .btop { flex-wrap: wrap; left: 12px; right: 12px; } .btop > b { flex-basis: 100%; font-size: 14px; } .btop .gap { display: none; } .planpage.briefing .stage canvas { top: 138px; height: calc(100% - 446px); } .bsay { left: 12px; right: 12px; height: 262px; } .brief > .clock { left: 12px; top: 146px; margin-left: 0; font-size: 26px; } .bline { left: 12px; right: 12px; } }

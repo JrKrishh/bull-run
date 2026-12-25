@@ -46,3 +46,21 @@ export function pose(r: { casts: Pick<GameFile['rounds'][number]['casts'][number
   for (const c of r.casts) if (c.s === s && c.sl !== 'PASSIVE') see(c.t, c.dx, c.dy); for (const k of r.kills) if (k.k === s && k.v !== s && k.kx != null) { see(k.t, k.vx - k.kx, k.vy - k.ky); if (t >= k.t && t - k.t < (shot ?? 450)) shot = t - k.t; }
   for (const q of r.hits ?? []) if (q.a === s && q.ax != null) { see(q.t, q.vx - q.ax, q.vy - q.ay); if (t >= q.t && t - q.t < (shot ?? 450)) shot = t - q.t; } return { id: `p${s}`, t, aim, shot };
 }
+
+/** The player a piece of evidence is about, to ring them on the map; empty for a habit of the team. */
+export const whoIn = (key: string) => { const [kind, a, b] = key.split(':'); return kind === 'job' ? b : /^(?:op|start|trap|moment|stand|smokeAtk|smokeDef)$/.test(kind) ? a : ''; };
+
+/** When there is nothing more to see in a round: after the last kill, or the plant if that came later. */
+export const over = (r: { plant: { t: number } | null; len: number; kills: { t: number }[] }) => Math.min(Math.max(r.len, 0), Math.max(r.kills.at(-1)?.t ?? r.len, (r.plant?.t ?? 0) + 3000));
+
+/** Which part of a round shows a piece of evidence of this kind, in ms: from, to. */
+export function part(kind: string, r: { plant: { t: number } | null; len: number }, end: number, at?: number): [number, number] {
+  if (kind === 'broke') return at ? [at - 12000, Math.min(end, at + 12000)] : [(r.plant?.t ?? 0) - 6000, Math.min(end, (r.plant?.t ?? 0) + 30000)];   // a hit, or a retake
+  if (/^(?:moment|stand|smoke)/.test(kind)) return [(at ?? 0) - 6000, Math.min(end, (at ?? 0) + 5000)];
+  if (kind === 'like') return [at! - 3000, Math.min(end, at! + 25000)];
+  if (kind === 'trap') return [-25000, 6000];
+  if (kind === 'start') return [-6000, 9000];
+  if (kind === 'op') return [0, Math.min(46000, end)];
+  if (kind === 'hold') return [r.plant ? r.plant.t - 3000 : 0, Math.min(end, (r.plant?.t ?? 0) + 25000)];
+  return [0, Math.min(end, r.plant ? r.plant.t + 3000 : end)];
+}

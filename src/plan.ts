@@ -2,6 +2,8 @@
 // and one click away from the rounds behind it. The words come from the built-in plan or from the AI strategist.
 import { loadDeck, loadForecast, loadIndex, loadMap, titleCase, type Deck, type ForecastFile, type Index, type Job, type Play } from './data.ts';
 import { buildPack, different, PHASES, plainPlan, search, type Call, type Evidence, type Pack, type Phase, type Plan } from './gameplan.ts';
+import { slides } from './brief.ts';
+import { briefing } from './briefing.ts';
 import { aim } from './finder.ts';
 import { COLORS, MapView } from './mapview.ts';
 import { openRounds } from './rounds.ts';
@@ -81,11 +83,12 @@ export async function showPlan() {
   const small = (name: string) => / on this machine$/.test(name), by = () => (writers.find(w => w.name === plan.writer) ?? writers[0])?.name ?? '';   // who answers a question: the plan's writer, else the best one here
   const renderIdea = () => {
     const k = plan.check, ai = plan.writer !== 'Built in';
-    $('.idea').innerHTML = `<div class="evid">${esc(us.name.toUpperCase())} VS ${esc(deck.team.name.toUpperCase())} · ${titleCase(sel.map).toUpperCase()} · THEIR LAST ${deck.games.length} GAME${deck.games.length > 1 ? 'S' : ''} HERE</div><h2>The plan</h2><p>${esc(plan.idea)}</p>
+    $('.idea').innerHTML = `<div class="evid">${esc(us.name.toUpperCase())} VS ${esc(deck.team.name.toUpperCase())} · ${titleCase(sel.map).toUpperCase()} · THEIR LAST ${deck.games.length} GAME${deck.games.length > 1 ? 'S' : ''} HERE</div><div class="ihead"><h2>The plan</h2><button class="cta" data-brief title="The plan on the whole screen, call by call, with a real round for each">Brief the team</button></div><p>${esc(plan.idea)}</p>
       ${odd.length ? `<div class="odd"><b>What sets them apart</b><ul>${odd.map(e => `<li data-odd="${e.id}" title="${esc(e.text)}">${esc(e.so!)} <span>${esc(e.vs!)}</span>${see(e)}</li>`).join('')}</ul></div>` : `<p class="note">Nothing they do here stands out from other teams. Play your own game.</p>`}
       <div class="writer">${status ? `<span class="tag live">${esc(status)}</span>` : ai ? `<span>${plan.idea === plainPlan(K).idea ? `Calls written by ${esc(plan.writer)}, summary built-in.` : `Written by ${esc(plan.writer)}.`} ${k ? `Fact check: ${k.first} of ${k.written} calls passed at once${k.fixed ? `, ${k.fixed} rewritten` : ''}${k.dropped.length ? `, <u title="${esc(k.dropped.join('\n'))}">${k.dropped.length} thrown away</u>` : ''}.` : ''}${small(plan.writer) ? ' A small model: its facts are checked, its reasoning is not.' : ''}</span>` : '<span>Written without AI, straight from the evidence.</span>'}
       ${!status ? writers.filter(w => !ai || plan.writer === w.name || !small(w.name)).map(w => `<button class="ghost" data-write="${w.id}">${ai ? (plan.writer === w.name ? 'Write it again' : `Rewrite with ${w.name}`) : `Let ${w.id === 'claude' ? 'Claude' : 'the AI'} write it`}</button>`).join('') : ''}</div>`;
     $('.idea').querySelectorAll<HTMLButtonElement>('[data-write]').forEach(b => (b.onclick = () => void write(b.dataset.write!, true)));
+    $('.idea [data-brief]').onclick = () => { closeWatch(); const lost = Object.fromEntries(broke.filter(r => r.lost.length).map(r => [r.id, { text: `${us.name} lost this one, and ${r.broke}.`, seen: r.lost }])); stop = briefing(view, el, slides(plan, K.evidence, odd, lost, deck.team.name), { them: deck, us: mine }, us.name, paint, site, () => { stop = null; draw(); }); };
     $('.idea').querySelectorAll<HTMLElement>('[data-odd]').forEach(li => { li.onmouseenter = () => { if (stop) return; view.drawBase(); paint(ev(li.dataset.odd!)!); }; li.onmouseleave = draw; });
     watchable($('.idea'));
   };

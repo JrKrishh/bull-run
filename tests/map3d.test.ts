@@ -29,6 +29,10 @@ describe('the map in 3D', () => {
       expect(Math.max(...p.map(v => Math.max(Math.abs(v.x), Math.abs(v.y))))).toBeLessThan(1); expect(Math.max(...p.map(v => Math.abs(v.x)), ...p.map(v => Math.abs(v.y)))).toBeGreaterThan(0.8);
     }
   });
+  it('fits a far corner of the map as well, for the flight to a call', () => {
+    const c = new PerspectiveCamera(32, 1.8, 1, 1400), all = [40, 60].flatMap(x => [-50, -30].flatMap(z => [0, 2].map(y => new Vector3(x, y, z)))), at = whole(c, all); expect(at.x).toBeCloseTo(50, 1);
+    for (const v of all.map(q => q.clone().project(c))) { expect(Math.abs(v.x)).toBeLessThan(1); expect(Math.abs(v.y)).toBeLessThan(1); }
+  });
 });
 
 describe('floor heights from where players stood', () => {

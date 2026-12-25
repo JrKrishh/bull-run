@@ -53,6 +53,8 @@ export class MapView {
     this.buttons.dataset.on = deep ? '3' : '2'; this.fit(); this.redraw?.();
   }
   get in3d() { return !!this.stage; }
+  /** In 3D: fly to where these spots can be seen, or back to the whole map. The flat map always shows all of it. */
+  fly(spots: [number, number][], room: number, ms: number) { this.follow = null; this.stage?.fly(spots, room, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms); }
   /** How somebody walks between two places on this map, around its walls. */
   path = (ax: number, ay: number, bx: number, by: number): Way => (this.way ??= walker(this.m))(ax, ay, bx, by);
 
