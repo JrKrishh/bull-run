@@ -1,10 +1,11 @@
 // Shapes of the files prep/ writes into local-data/, and their loaders.
 import type { Moments } from './moments.ts';
+import { unpack, unseen, type Block, type Net } from './net.ts';
 export interface Callout { name: string; sup: string; x: number; y: number }
 export interface MapView { xMul: number; yMul: number; xAdd: number; yAdd: number }
 export interface MapData {
   map: string; cell: number; bounds: { min: { x: number; y: number }; max: { x: number; y: number } };
-  w: number; h: number; density: string; callouts: Callout[]; view: MapView | null;
+  w: number; h: number; density: string; height?: string; callouts: Callout[]; view: MapView | null;   // height: cm, two bytes a square (prep/heights.ts)
 }
 export interface Cast { t: number; s: number; ab: string; sl: string; x: number; y: number; z: number; dx: number; dy: number; dz: number; q: string }
 export interface Kill { t: number; k: number; v: number; w: string; kx: number; ky: number; vx: number; vy: number }
@@ -110,6 +111,7 @@ export interface Trust {
 }
 /** "Call the match", checked on later matches (prep/ahead.ts). Shares: first: the first place named was right; three: one of the first three; near: one of the three nearest places; stay: they had not moved on; close, stayClose: within 10 m of the arrow, or of where they stood. sure: only the calls drawn as sure ones. */
 export interface AheadCheck {
+  after: AheadCheck['move'] | null;   // the same after the plant, where only the trained model calls
   moments: number; move: { n: number; first: number; three: number; near: number; stay: number; close: number; stayClose: number; said: number; sure: { n: number; said: number; came: number } };
   site: { from: number; to: number; n: number; right: number; said: number; usual: number; near: number }[]; soon: { from: number; to: number; n: number; said: number; came: number }[];   // from, to: seconds into the round; and the chance given
 }
@@ -117,6 +119,11 @@ export const loadAhead = () => get<AheadCheck | null>('/local-data/ahead.json');
 /** Said before each round of a match (prep/predict.ts): for each defender (slot) the three likeliest places to set up, as [callout, percent, ...], and where they stood. */
 export interface SetupFile { learned: number; rounds: Record<string, [slot: number, top: number[], was: number][]> }
 export const loadSetups = (seriesId: string, gameNumber: number) => get<SetupFile>(`/local-data/setups/${seriesId}-${gameNumber}.json`);
+/** The model behind "Call the match" that has not seen this match (prep/net.py), or null: then the search calls alone. */
+export async function loadNet(map: string, match: number): Promise<Net | null> {
+  const b = unseen(await get<Block[]>('/local-data/net/blocks.json').catch(() => []), map, match); if (!b) return null;
+  const [head, bytes] = await Promise.all([get<Parameters<typeof unpack>[0]>(`/local-data/net/${b.file}.json`), fetch(`/local-data/net/${b.file}.bin`).then(r => r.arrayBuffer())]); return unpack(head, bytes);
+}
 export const loadForecast = () => get<ForecastFile>('/local-data/forecast.json');
 export const loadModel = () => get<any>('/local-data/model.json');
 export const loadSpots = (teamId: string, map: string) => get<{ players: PlayerSpots[] }>(`/local-data/spots/${teamId}__${map}.json`);
@@ -129,7 +136,7 @@ export const loadMoments = (map: string) => {
 };
 
 /** A whole game, as extracted: for watching the rounds behind a habit. */
-export interface GameFile { players: { name: string; agent: string; team: string }[]; rounds: { n: number; atk: string; len: number; snaps: (number | null)[][]; casts: Cast[]; kills: Kill[]; plant: { t: number; x: number; y: number } | null }[] }
+export interface GameFile { players: { name: string; agent: string; team: string }[]; rounds: { n: number; atk: string; len: number; snaps: (number | null)[][]; casts: Cast[]; kills: Kill[]; plant: { t: number; x: number; y: number } | null; win: string | null; gun: string[]; load: number[]; hits: { t: number; a: number; v: number; d: number; ax: number; ay: number; vx: number; vy: number }[]; spike: { t: number; s: number; on: boolean }[] }[] }
 export const loadGame = (seriesId: string, gameNumber: number) => get<GameFile>(`/local-data/games/${seriesId}-${gameNumber}.json`);
 
 export const nearest = (cs: Callout[], x: number, y: number) => {

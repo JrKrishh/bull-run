@@ -10,6 +10,7 @@
     "prep": "node prep/build.ts",
     "prep:quick": "node prep/build.ts --quick",
     "plans": "node prep/plans.ts",
+    "train": "node --max-old-space-size=6000 prep/train.ts && python prep/net.py walk && node --max-old-space-size=6000 prep/ahead.ts",
     "dev": "vite --port 5400 --strictPort",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run"
@@ -19,8 +20,12 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/three": "^0.184.1",
     "typescript": "^5.9.3",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "three": "^0.184.0"
   }
 }

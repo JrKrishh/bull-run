@@ -48,7 +48,7 @@ export async function showFinder(): Promise<void> {
   const search = () => { const r = state.real && M.rounds[state.real.r]; return find(M, { side: state.side, step: state.step, spots: state.spots.map(p => toCell(M, p.x, p.y)), them: state.them, us: state.us, team: them.id, skip: r ? r.g : undefined }, zone); };
   let F0 = search();
   const hidden = () => (state.real ? front(M, M.rounds[state.real.r], state.real.s, state.side).slice(state.spots.length) : []);
-  const draw = () => {
+  view.redraw = () => draw(); const draw = () => {
     if (stop) return; view.drawBase(); const p = others(F0, zone), left = state.them - state.spots.length;
     if (left > 0) {
       const l = F0.like.slice(0, 60), top = l.length ? weight(l[0]) : 1; view.heat(l.flatMap(q => q.rest.map(c => ({ ...toWorld(M, c), a: 0.5 * Math.min(1, weight(q) / top) }))), COLORS.them, 3);
@@ -97,6 +97,7 @@ export async function showFinder(): Promise<void> {
   let held = -1, moved = false, due = 0;
   const where = (e: PointerEvent): [number, number] => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   canvas.onpointerdown = e => {
+    if (e.button || !e.isPrimary) return;
     if (stop) return; const [x, y] = where(e); moved = false; held = state.spots.findIndex(s => { const [a, b] = view.toScreen(s.x, s.y); return Math.hypot(a - x, b - y) < 18; });
     if (held < 0) { const [wx, wy] = view.toWorld(x, y); if (state.spots.length >= state.them || !floor(wx, wy)) return; own_(); state.spots.push({ x: wx, y: wy }); held = state.spots.length - 1; moved = true; again(); }
     canvas.setPointerCapture(e.pointerId);

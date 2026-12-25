@@ -232,7 +232,7 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .ask[hidden] { display: none; }
 .times { position: absolute; left: 20px; right: 20px; bottom: 12px; display: none; }
 .times.on { display: block; }
-.watching .times, .watching .pick, .watching .clockbar { display: none; }
+.watching .times, .watching .pick, .watching .clockbar, .watching .bar { display: none; }
 .finder canvas { touch-action: none; }
 .finder .calls h2 { margin: 6px 0 4px; font-size: 24px; }
 .finder .say .see { margin-left: 0; }
@@ -262,7 +262,7 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .wtop i { font-style: normal; }
 .wcap { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--dim); max-width: 640px; }
 .wcap b { color: var(--text); }
-@media (max-width: 1250px) { .top { gap: 12px; } nav { gap: 0; } .navbtn { white-space: nowrap; padding: 6px 8px; font-size: 14px; } .brand, .who { white-space: nowrap; } }
+@media (max-width: 1250px) { .top { gap: 12px; } nav { gap: 0; } .navbtn { white-space: nowrap; padding: 6px 8px; font-size: 14px; } .brand, .who { white-space: nowrap; } .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
 @media (max-width: 1150px) { .planpage { grid-template-columns: 1fr 460px; } .tabs { overflow-x: auto; flex: none; } .files { grid-template-columns: 200px 1fr 340px; } }
 @media (max-width: 860px) {
   body { overflow: auto; } .top { flex-wrap: wrap; gap: 8px; } nav { flex-wrap: wrap; gap: 0; } .navbtn { white-space: nowrap; padding: 6px 9px; }
@@ -271,3 +271,15 @@ table.mini tr.holds td:last-child { color: var(--good); }
   .odds { grid-template-columns: 112px 1fr 40px 84px; } .score { grid-template-columns: 1fr; } .calling .stage canvas { top: 96px; height: calc(100% - 200px); }
   .pick { flex-wrap: wrap; right: 16px; } .pick select { max-width: 44vw; } .sheet { padding: 20px 16px; } .sheet .two { grid-template-columns: 1fr; } .sheet .boxes { white-space: normal; }
 }
+
+/* The 2D / 3D switch on every map */
+.dims { position: absolute; right: 14px; z-index: 1; display: flex; gap: 4px; } .legend ~ .dims { margin-top: -30px; } .dims button { background: rgba(18, 26, 35, 0.85); border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 12px; padding: 5px 9px; }
+.dims button:hover { color: var(--text); } .dims[data-on="2"] [data-d="2"], .dims[data-on="3"] [data-d="3"] { color: var(--text); border-color: var(--accent); } .dims:not([data-on="3"]) [data-d="home"], .dims small { display: none; } .dims.play[data-on="3"] small { display: block; order: -1; align-self: center; margin-right: 6px; color: var(--dim); font-size: 12px; }
+@media (max-width: 900px) { .dims.play[data-on="3"] small { display: none; } }
+
+/* All rounds at once */
+.together .pick { flex-wrap: wrap; } .together .pick .chips { flex-basis: 100%; } .together .chip i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; } .together .gap { width: 8px; }
+.together .stage canvas { top: 92px; height: calc(100% - 158px); } .together .run { position: relative; flex: 1; min-width: 180px; height: 26px; } .together .run .tl { height: 24px; } .together .run .tl i { height: 17px; } .together .run .tl b { height: 28px; }
+.together .run input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; } .together .run:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; } .together .run input::-webkit-slider-thumb { -webkit-appearance: none; width: 2px; height: 26px; }
+.together .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; } .together .key { display: flex; gap: 14px; margin: 6px 0 10px; font-size: 13px; } .together .who { margin: 4px 0; } .together tr[data-area] { cursor: pointer; } .together tr[data-area]:hover td { background: var(--panel2); } .together th small { display: block; font-weight: 400; } .together .warn { color: var(--warn); }
+@media (max-width: 860px) { .together .stage canvas { top: 150px; height: calc(100% - 250px); } }

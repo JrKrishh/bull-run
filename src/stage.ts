@@ -1,0 +1,150 @@
+// The 3D picture under the map's drawing layer (src/mapview.ts): the terrain, a camera to turn, and a figure per player.
+// One graphics context for the whole app; the open screen's map takes it over. The figure and its moves are from
+// Quaternius' Universal Animation Library (CC0).
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import type { MapData } from './data.ts';
+import { terrain, type Mesh, type Terrain } from './terrain.ts';
+
+/** What a figure is doing. t: round clock (ms), so that a paused round stands still; aim: where they look (radians on the map); fell: ms since they died; shot: ms since they fired. */
+export interface Pose { color: string; alpha: number; t: number; aim?: number | null; fell?: number; shot?: number; ring?: boolean }
+/** One player in one of many rounds. dim: not what is being looked at. */
+export interface Peg { x: number; y: number; color: string; dim?: boolean }
+/** Legs and upper body move apart, so that a player who runs still holds the gun up. */
+type Clip = 'stand' | 'walk' | 'jog' | 'sprint' | 'hold' | 'fire' | 'fall';
+const CLIPS: Record<Clip, [string, 'legs' | 'arms' | 'all']> = { stand: ['Pistol_Idle_Loop', 'legs'], walk: ['Walk_Loop', 'legs'], jog: ['Jog_Fwd_Loop', 'legs'], sprint: ['Sprint_Loop', 'legs'], hold: ['Pistol_Idle_Loop', 'arms'], fire: ['Pistol_Shoot', 'arms'], fall: ['Death01', 'all'] }, LEG = /^(root|pelvis|thigh|calf|foot|ball)/i;
+interface Figure { root: THREE.Object3D; body: THREE.Object3D; mixer: THREE.AnimationMixer; act: Record<Clip, THREE.AnimationAction>; ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; look: string; x: number; y: number; t: number; yaw: number; pace: number; used: boolean }
+/** Metres a second at which each clip's feet hold the ground. */
+const PACE = { walk: 1.5, jog: 3.6, sprint: 6 }, FIGURE = 46;   // px: a figure is never drawn smaller (less on a phone)
+
+const hex = (c: string) => new THREE.Color(c), LOW = hex('#2b3f55'), HIGH = hex('#6d8dab'), NOOK = hex('#131d28'), ROCK = hex('#2a3a4b'), FOOT = hex('#141f2a'), TOP = hex('#1b2733'), PALE = hex('#48607a');
+
+const TILT = 0.93;
+/** Put the camera as close as it can be with all these points of a map in the picture, and say where it looks. */
+export function whole(camera: THREE.PerspectiveCamera, points: THREE.Vector3[]): THREE.Vector3 {
+  const p = new THREE.Vector3(), at = new THREE.Vector3(0, points.reduce((s, q) => s + q.y, 0) / points.length, 0), stand = (far: number, z: number) => { at.z = z; camera.position.set(0, at.y + far * Math.sin(TILT), z + far * Math.cos(TILT)); camera.lookAt(at); camera.updateMatrixWorld(); };
+  // From far out, where nothing can be behind the camera, moving in while every point stays inside.
+  let best = [900, 0], z = 0; for (let far = 900; far > 10; far *= 0.98) { stand(far, z); let top = -9, foot = 9, side = 0; for (const q of points) { p.copy(q).project(camera); top = Math.max(top, p.y); foot = Math.min(foot, p.y); side = Math.max(side, Math.abs(p.x)); } if (side > 0.95 || top > 0.92 || foot < -0.92) break; best = [far, z]; z -= ((top + foot) / 2) * far * 0.2; }
+  stand(best[0], best[1]); return at;
+}
+
+export class Stage {
+  readonly canvas = document.createElement('canvas'); readonly camera = new THREE.PerspectiveCamera(32, 1, 1, 1400); map: Terrain; controls: OrbitControls | null = null;
+  private gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' }); private scene = new THREE.Scene(); private land = new THREE.Group(); private sun = new THREE.DirectionalLight('#ffffff', 2.6);
+  private lands = new Map<string, { t: Terrain; g: THREE.Group }>(); private model: GLTF | null = null; private clips = new Map<Clip, THREE.AnimationClip>(); private crew = new Map<string, Figure>(); private paint = new Map<string, THREE.MeshLambertMaterial>(); private m!: MapData; private over: HTMLCanvasElement | null = null; private wide = 1; private high = 1; private ray = new THREE.Raycaster(); private v = new THREE.Vector3();
+  private u0 = 0; private v0 = 0; private per = 100; private uv: (x: number, y: number) => [number, number] = () => [0, 0]; private points: THREE.Vector3[] = []; private near: string | null = null; private hands = false;
+
+  private redraw: () => void;
+
+  constructor(redraw: () => void) {
+    this.redraw = redraw; this.map = null!; this.gl.setClearColor('#0b1016'); this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFShadowMap; this.gl.shadowMap.autoUpdate = false;
+    this.sun.position.set(-60, 110, -45); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.25; Object.assign(this.sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 320 });
+    this.scene.add(this.land, this.sun, this.sun.target, new THREE.HemisphereLight('#c6dcf4', '#33455a', 1.7));
+    new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}figure.glb`).then(g => {
+      for (const [k, [name, part]] of Object.entries(CLIPS) as [Clip, (typeof CLIPS)[Clip]][]) { const c = g.animations.find(a => a.name === name)!; this.clips.set(k, new THREE.AnimationClip(k, c.duration, c.tracks.filter(t => part === 'all' || LEG.test(t.name) === (part === 'legs')))); }
+      this.model = g; this.redraw();
+    }, () => {});
+  }
+
+  /** Take over the screen of `over` (the layer everything else is drawn on). uv: map centimetres to the minimap's turn. */
+  mount(over: HTMLCanvasElement, m: MapData, uv: (x: number, y: number) => [number, number]) {
+    this.over = over; this.uv = uv; this.per = m.view ? 1 / (Math.abs(m.view.xMul) * 100) : 100; over.before(this.canvas); for (const k of this.crew.keys()) this.drop(k); this.near = null;
+    this.controls?.dispose(); const c = (this.controls = new OrbitControls(this.camera, over)); c.enableDamping = false; c.maxPolarAngle = 1.35; c.minDistance = 8; c.maxDistance = 900; c.zoomToCursor = true; c.addEventListener('change', () => { this.camera.updateMatrixWorld(); this.redraw(); });   // the layer above is drawn first and needs the new view
+    c.addEventListener('start', () => { this.hands = true; }); over.style.touchAction = over.classList.contains('picking') ? 'none' : 'pan-y';   // a finger moving up or down still scrolls the page
+    over.addEventListener('pointerdown', this.grab, { capture: true }); this.m = m; this.build(); this.fit(); this.home();
+  }
+  /** On a screen where a click means something else, the right button (or two fingers) turns the map. */
+  private grab = () => { const c = this.controls, busy = this.over?.classList.contains('picking'); if (!c) return; c.mouseButtons.LEFT = busy ? null : THREE.MOUSE.ROTATE; c.mouseButtons.RIGHT = busy ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; c.touches.ONE = busy ? null : THREE.TOUCH.ROTATE; c.touches.TWO = busy ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN; };
+
+  /** Map centimetres to the scene's metres: x to the right and z down the minimap, y up. */
+  private put(x: number, y: number, up: number, out = this.v) { const [u, v] = this.uv(x, y); return out.set((u - this.u0) * this.per, up / 100, (v - this.v0) * this.per); }
+
+  private build() {
+    const { m } = this, has = this.lands.get(m.map); let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity; const t = has?.t ?? terrain(m), sq = (x: number, y: number): [number, number] => [m.bounds.min.x + (x + 0.5) * m.cell, m.bounds.min.y + (y + 0.5) * m.cell];
+    const take = ([u, v]: [number, number]) => { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }; for (let k = 0; k < t.floor.at.length; k += 9) take(this.uv(...sq(t.floor.at[k], t.floor.at[k + 1]))); for (const c of m.callouts) take(this.uv(c.x, c.y));
+    this.u0 = (u0 + u1) / 2; this.v0 = (v0 + v1) / 2; this.map = t;
+    this.points = m.callouts.map(c => this.put(c.x, c.y, t.height(c.x, c.y), new THREE.Vector3())); for (let k = 0; k < t.edges.length; k += 3 * 53) this.points.push(this.put(...sq(t.edges[k], t.edges[k + 1]), t.edges[k + 2], new THREE.Vector3()));
+    let g = has?.g; if (!g) {
+      g = new THREE.Group(); const flip = (() => { const a = this.put(0, 0, 0, new THREE.Vector3()), b = this.put(100, 0, 0, new THREE.Vector3()), c = this.put(0, 100, 0, new THREE.Vector3()); return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x) > 0; })(), span = Math.max(1, t.high - t.low);
+      const mesh = (s: Mesh, color: (k: number, z: number, out: THREE.Color) => void) => {
+        const n = s.tint.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color(); for (let k = 0; k < n; k++) { const q = flip ? k - (k % 3) + [0, 2, 1][k % 3] : k; this.put(...sq(s.at[q * 3], s.at[q * 3 + 1]), s.at[q * 3 + 2]).toArray(pos, k * 3); color(s.tint[q], s.at[q * 3 + 2], c); c.toArray(col, k * 3); }
+        const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(pos, 3)); b.setAttribute('color', new THREE.BufferAttribute(col, 3)); b.computeVertexNormals(); const o = new THREE.Mesh(b, new THREE.MeshLambertMaterial({ vertexColors: true })); o.castShadow = o.receiveShadow = true; g!.add(o);
+      };
+      mesh(t.floor, (k, z, c) => c.copy(NOOK).lerp(this.tone.copy(LOW).lerp(HIGH, (z - t.low) / span), 0.25 + 0.75 * k)); mesh(t.walls, (k, _, c) => c.copy(FOOT).lerp(ROCK, k).multiplyScalar(1.5)); mesh(t.top, (_, __, c) => c.copy(TOP));
+      const e = new Float32Array(t.edges.length); for (let k = 0; k < e.length; k += 3) this.put(...sq(t.edges[k], t.edges[k + 1]), t.edges[k + 2]).toArray(e, k); const lines = new THREE.BufferGeometry(); lines.setAttribute('position', new THREE.BufferAttribute(e, 3)); g.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: '#7d9bb8', transparent: true, opacity: 0.42 })));
+      this.lands.set(m.map, { t, g });
+    }
+    this.land.clear(); this.land.add(g); this.gl.shadowMap.needsUpdate = true;
+  }
+  private tone = new THREE.Color();
+
+  fit() { if (!this.over) return; const r = this.over.getBoundingClientRect(); this.wide = Math.max(1, r.width); this.high = Math.max(1, r.height); this.gl.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1)); this.gl.setSize(this.wide, this.high, false); this.camera.aspect = this.wide / this.high; this.camera.updateProjectionMatrix(); }
+  /** The whole map, tilted. */
+  home() {
+    this.near = null; this.controls!.target.copy(whole(this.camera, this.points)); this.controls!.update(); this.camera.updateMatrixWorld();
+  }
+
+  /** Where a spot on the ground (`up` metres above it) is on the screen, in CSS pixels. */
+  screen(x: number, y: number, up = 0): [number, number] { const p = this.put(x, y, this.map.height(x, y) + up * 100).project(this.camera); return p.z > 1 ? [-1e4, -1e4] : [((p.x + 1) / 2) * this.wide, ((1 - p.y) / 2) * this.high]; }
+  /** The spot on the ground under a screen position, in the minimap's turn. */
+  under(sx: number, sy: number, back: (u: number, v: number) => [number, number]): [number, number] {
+    this.ray.setFromCamera(new THREE.Vector2((sx / this.wide) * 2 - 1, 1 - (sy / this.high) * 2), this.camera); const { origin: o, direction: d } = this.ray.ray; let up = (this.map.low + this.map.high) / 200, p: [number, number] = [0, 0];
+    for (let k = 0; k < 8; k++) { const s = (up - o.y) / Math.min(-1e-3, d.y); p = back((o.x + d.x * s) / this.per + this.u0, (o.z + d.z * s) / this.per + this.v0); up = this.map.height(...p) / 100; } return p;
+  }
+  /** Pixels a metre takes up in the middle of the view, and how flat a circle on the ground looks. */
+  get scale() { return this.high / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.camera.position.distanceTo(this.controls!.target)); }
+  get squash() { const d = this.camera.position.clone().sub(this.controls!.target); return Math.max(0.25, d.y / d.length()); }
+
+  /** Has the figure been loaded? */
+  get ready() { return !!this.model; }
+  /** How much larger than life figures are drawn, so that they can be seen from far away. */
+  get size() { return Math.max(1, Math.min(FIGURE, this.high * 0.09) / (1.8 * this.scale)); }
+  begin() { for (const f of this.crew.values()) f.used = false; if (this.pegs) this.pegs.count = 0; }
+  private pegs: THREE.InstancedMesh | null = null;
+  /** How much larger than life a peg is drawn. */
+  get pegSize() { return Math.max(1, 17 / (1.8 * this.scale)); }
+  /** Many players at once, from many rounds: a plain peg each, drawn in one go. */
+  crowd(l: Peg[]) {
+    if (!this.pegs || this.pegs.instanceMatrix.count < l.length) {
+      if (this.pegs) { this.scene.remove(this.pegs); this.pegs.dispose(); }
+      const shape = new THREE.LatheGeometry([[0, 0], [0.42, 0], [0.42, 0.12], [0.2, 0.34], [0.15, 1.08], [0.3, 1.2], [0.35, 1.45], [0.25, 1.7], [0, 1.8]].map(p => new THREE.Vector2(...p as [number, number])), 10), up = shape.getAttribute('position'), shade = new Float32Array(up.count * 3); for (let k = 0; k < up.count; k++) shade.fill(0.45 + 0.55 * Math.min(1, up.getY(k) / 1.4), k * 3, k * 3 + 3); shape.setAttribute('color', new THREE.BufferAttribute(shade, 3));
+      this.pegs = new THREE.InstancedMesh(shape, new THREE.MeshBasicMaterial({ vertexColors: true }), Math.max(512, Math.ceil(l.length * 1.5))); this.pegs.frustumCulled = false; this.scene.add(this.pegs);
+    }
+    const size = this.pegSize, m = new THREE.Matrix4(), c = new THREE.Color(); l.forEach((p, k) => { const s = p.dim ? size * 0.6 : size; this.put(p.x, p.y, this.map.height(p.x, p.y)); m.makeScale(s, s, s).setPosition(this.v); this.pegs!.setMatrixAt(k, m); c.set(p.color); if (p.dim) c.lerp(PALE, 0.72); this.pegs!.setColorAt(k, c); });
+    this.pegs.count = l.length; this.pegs.instanceMatrix.needsUpdate = true; if (this.pegs.instanceColor) this.pegs.instanceColor.needsUpdate = true;
+  }
+  /** Put a player on the map. `id` keeps the same figure from one picture to the next, so that it can walk; returns how tall it stands (m). */
+  figure(id: string, x: number, y: number, p: Pose): number {
+    const size = this.size; if (!this.model) return 1.9 * size; let f = this.crew.get(id); const fresh = !f;
+    if (!f) {
+      const root = new THREE.Group(), body = clone(this.model.scene), mixer = new THREE.AnimationMixer(body), act = Object.fromEntries([...this.clips].map(([k, c]) => [k, mixer.clipAction(c)])) as Figure['act'];
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.68, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })); ring.position.y = 0.06;
+      const gun = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.66, 0.1).translate(0, 0.2, 0.05), new THREE.MeshLambertMaterial({ color: '#11161c' })); body.getObjectByName('hand_r')?.add(gun); body.traverse(o => { o.frustumCulled = false; });
+      for (const k of ['fire', 'fall'] as const) { act[k].setLoop(THREE.LoopOnce, 1); act[k].clampWhenFinished = true; } for (const a of Object.values(act)) { a.play(); a.setEffectiveWeight(0); }
+      // What a wall hides of a player still shows, faintly: this is a map to read, not a game to be surprised in.
+      const skins: THREE.SkinnedMesh[] = []; body.traverse(o => { if ((o as THREE.SkinnedMesh).isSkinnedMesh) skins.push(o as THREE.SkinnedMesh); }); for (const s of skins) { const g = new THREE.SkinnedMesh(s.geometry, s.material); g.bind(s.skeleton, s.bindMatrix); g.userData.part = 'hidden'; g.frustumCulled = false; g.renderOrder = 2; g.position.copy(s.position); g.quaternion.copy(s.quaternion); g.scale.copy(s.scale); s.parent!.add(g); }
+      root.add(body, ring); this.scene.add(root); f = { root, body, mixer, act, ring, look: '', x, y, t: p.t, yaw: 0, pace: 0, used: true }; this.crew.set(id, f);
+    }
+    // Colour: one paint per team and strength, shared by all figures.
+    const look = `${p.color}${p.alpha.toFixed(2)}`; if (f.look !== look) { f.look = look; f.body.traverse(o => { const m = o as THREE.SkinnedMesh; if (!m.isSkinnedMesh) return; m.userData.part ??= (m.material as THREE.Material).name; const k = `${look}${m.userData.part}`; if (!this.paint.has(k)) { const c = hex(p.color); if (m.userData.part === 'M_Joints') c.multiplyScalar(0.28); const hidden = m.userData.part === 'hidden', q = new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: hidden ? 0.6 : 0.22, transparent: hidden || p.alpha < 1, opacity: hidden ? p.alpha * 0.4 : p.alpha, depthFunc: hidden ? THREE.GreaterDepth : THREE.LessEqualDepth, depthWrite: !hidden }); this.paint.set(k, q); } m.material = this.paint.get(k)!; }); }
+    // How fast, and which way: from where they were a moment ago on the round clock.
+    const dt = (p.t - f.t) / 1000, jump = fresh || dt < 0 || dt > 1.2, d = Math.hypot(x - f.x, y - f.y) / 100, a = this.put(f.x, f.y, 0, new THREE.Vector3()), b = this.put(x, y, 0, new THREE.Vector3()), turn = (to: number, k: number) => { let e = (to - f!.yaw) % (2 * Math.PI); if (e > Math.PI) e -= 2 * Math.PI; if (e < -Math.PI) e += 2 * Math.PI; f!.yaw += e * k; };
+    if (dt > 0 && !jump) f.pace += (Math.min(8, d / dt) - f.pace) * Math.min(1, dt * 8); else if (jump) f.pace = 0;
+    const ease = jump ? 1 : 1 - Math.exp(-Math.abs(dt) * 12); if (p.aim != null) { const c = this.put(x + Math.cos(p.aim) * 100, y + Math.sin(p.aim) * 100, 0, new THREE.Vector3()); turn(Math.atan2(c.x - b.x, c.z - b.z), f.used && !dt ? 1 : ease); } else if (d > 0.02 && !jump) turn(Math.atan2(b.x - a.x, b.z - a.z), ease);
+    f.x = x; f.y = y; f.t = p.t; f.used = true; const v = p.fell != null ? 0 : f.pace, mix = (k: Clip, w: number) => { const A = f!.act[k], now = A.getEffectiveWeight(); A.setEffectiveWeight(now + (w - now) * (jump || !now && !w ? 1 : Math.max(0.02, 1 - Math.exp(-Math.abs(dt) * 10)))); }, live = p.fell == null ? 1 : 0, fire = live && p.shot != null && p.shot < 450 ? 1 : 0;
+    const walk = Math.max(0, Math.min(1, v / 1)) * (1 - Math.max(0, Math.min(1, (v - 2.2) / 1))), run = Math.max(0, Math.min(1, (v - 2.2) / 1)) * (1 - Math.max(0, Math.min(1, (v - 5) / 1))), dash = Math.max(0, Math.min(1, (v - 5) / 1));
+    mix('walk', live * walk); mix('jog', live * run); mix('sprint', live * dash); mix('stand', live * Math.max(0, 1 - walk - run - dash)); mix('fire', fire); mix('hold', live - fire); f.act.fall.setEffectiveWeight(1 - live);
+    for (const k of ['walk', 'jog', 'sprint'] as const) f.act[k].setEffectiveTimeScale(Math.max(0.6, Math.min(1.6, v / PACE[k]))); if (p.fell != null) { f.act.fall.paused = false; f.act.fall.time = Math.min(this.clips.get('fall')!.duration - 0.02, p.fell / 1000); } if (fire) { f.act.fire.paused = false; f.act.fire.time = p.shot! / 1000; }
+    f.mixer.update(jump ? 0 : Math.max(0, dt)); f.root.position.copy(this.put(x, y, this.map.height(x, y))); f.root.scale.setScalar(size); f.body.rotation.y = f.yaw; f.ring.visible = live === 1; f.ring.material.color.set(p.ring ? '#ffffff' : p.color); f.ring.material.opacity = p.alpha * 0.9; return 1.9 * size;
+  }
+
+  /** Stay with one figure: the camera goes along and swings in behind them, until somebody turns it by hand. */
+  follow(id: string | null) {
+    const f = id ? this.crew.get(id) : null, c = this.controls!; if (!f || !f.used) { if (this.near && !id) this.home(); return; } const to = this.v.copy(f.root.position); to.y += 1.2;
+    if (this.near !== id) { this.near = id; this.hands = false; const s = 26; c.target.copy(to); this.camera.position.set(to.x - Math.sin(f.yaw) * s * 0.62, to.y + s * 0.8, to.z - Math.cos(f.yaw) * s * 0.62); } else { const by = to.clone().sub(c.target).multiplyScalar(0.25); c.target.add(by); this.camera.position.add(by); if (!this.hands && f.pace > 1) { const o = this.camera.position.clone().sub(c.target), now = Math.atan2(o.x, o.z); let e = (f.yaw + Math.PI - now) % (2 * Math.PI); if (e > Math.PI) e -= 2 * Math.PI; if (e < -Math.PI) e += 2 * Math.PI; this.camera.position.copy(c.target).add(o.applyAxisAngle(THREE.Object3D.DEFAULT_UP, e * 0.025)); } } this.camera.lookAt(c.target); this.camera.updateMatrixWorld();
+  }
+  render() { for (const [k, f] of this.crew) if (!f.used) this.drop(k); this.gl.render(this.scene, this.camera); }
+  private drop(id: string) { const f = this.crew.get(id)!; this.scene.remove(f.root); f.mixer.stopAllAction(); f.body.traverse(o => (o as THREE.SkinnedMesh).skeleton?.dispose()); f.ring.geometry.dispose(); f.ring.material.dispose(); this.crew.delete(id); }
+}

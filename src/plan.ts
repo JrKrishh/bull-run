@@ -4,6 +4,7 @@ import { loadDeck, loadForecast, loadIndex, loadMap, titleCase, type Deck, type 
 import { buildPack, different, PHASES, plainPlan, search, type Call, type Evidence, type Pack, type Phase, type Plan } from './gameplan.ts';
 import { aim } from './finder.ts';
 import { COLORS, MapView } from './mapview.ts';
+import { openRounds } from './rounds.ts';
 import { bindTimeout, realGame, showSheet, timeoutMap, timeoutTab } from './timeout.ts';
 import { app, esc, h, pct, running, saveSel, sel } from './ui.ts';
 import { watch } from './watch.ts';
@@ -60,7 +61,7 @@ export async function showPlan() {
     view.chance(e.spot.x, e.spot.y, e.p ?? 0.3, e.spot.name, kind === 'route' || kind === 'look' || kind === 'buy' ? col : COLORS.warn);
   };
   const calls = () => plan.calls.filter(c => c.phase === tab), odd = different(K), broke = mine ? yours(F, mine) : [];
-  const draw = () => {
+  view.redraw = () => draw(); const draw = () => {
     times.classList.toggle('on', tab === 'defend'); if (stop) return; view.drawBase();
     if (tab === 'today' && !reply) { timeoutMap(view, map, deck, F); return; }
     if (tab === 'yours' && !reply) { const r = broke[lit]; if (r) view.heat(r.lost.map(q => ({ x: q[2], y: q[3] })), COLORS.accent, 3.5); return; }
@@ -69,7 +70,7 @@ export async function showPlan() {
   };
   // When they reach a site: one tick per full-buy hit in their last games here.
   const times = $('.times'), full = deck.hits.filter(x => x[4] === 'full'), pace = deck.style.hitTime, letters = [...new Set(map.callouts.filter(c => / Site$/.test(c.name)).map(c => c.sup))].sort(), shade = [COLORS.them, COLORS.warn, '#c78bff'];
-  if (full.length && pace) times.innerHTML = `<div class="tl">${full.map(x => `<i style="left:${Math.min(100, x[2])}%;background:${shade[letters.indexOf(x[3])] ?? COLORS.them}" title="${x[3]} at ${Math.round(x[2])} s"></i>`).join('')}<b style="left:${pace.value}%"></b></div><div class="tx"><span>Round start</span><span>When they reached a site, last ${full.length} full-buy hits: ${letters.map((s, i) => `<em style="color:${shade[i]}">${s}</em>`).join(' ')} · white line: expect about ${Math.round(pace.value)} s</span><span>1:40</span></div>`;
+  if (full.length && pace) times.innerHTML = `<div class="tl">${full.map(x => `<i style="left:${Math.min(100, x[2])}%;background:${shade[letters.indexOf(x[3])] ?? COLORS.them}" title="${x[3]} at ${Math.round(x[2])} s"></i>`).join('')}<b style="left:${pace.value}%"></b></div><div class="tx"><span>Round start</span><span>When they reached a site, last ${full.length} full-buy hits: ${letters.map((s, i) => `<em style="color:${shade[i]}">${s}</em>`).join(' ')} · white line: expect about ${Math.round(pace.value)} s</span><span>1:40</span></div><button class="see" data-together>Play all their rounds at once</button>`; times.querySelector<HTMLButtonElement>('[data-together]')?.addEventListener('click', () => openRounds());
 
   // ---------- The words ----------
   const chips = (l: string[]) => show(l).map(e => `<button class="chip ev ${e.group}" data-ev="${e.id}" title="${esc(e.text)}">${esc(e.chip)}</button>`).join('');

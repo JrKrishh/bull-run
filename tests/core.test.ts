@@ -69,9 +69,9 @@ describe('replay', () => {
     players: [{ name: 'a', agent: 'jett', us: true }], kills: [],
     snaps: [snap(0, [[0, 0]]), snap(10000, [[1000, 0]])],
   } as unknown as Drill;
-  it('holds through a long gap, then slides', () => {
+  it('holds through a long gap, then walks and arrives on time', () => {
     expect(playersAt(d, 5000)[0].x).toBe(0);
-    expect(playersAt(d, 9400)[0].x).toBeCloseTo(500, -1);
+    expect(playersAt(d, 8000)[0].x).toBeCloseTo(500, -1);
     expect(playersAt(d, 10000)[0].x).toBe(1000);
   });
   it('drops a player at their death', () => {

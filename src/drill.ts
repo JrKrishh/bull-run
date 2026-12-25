@@ -2,7 +2,7 @@
 import { angDiff, fmtTime, nearest, titleCase, type Deck, type Drill, type MapData } from './data.ts';
 import { abilityName, evidence, scoreAim, scoreClick, type Evidence } from './habits.ts';
 import { COLORS, MapView } from './mapview.ts';
-import { agentTag, playersAt } from './replay.ts';
+import { agentTag, playersAt, pose } from './replay.ts';
 import { app, esc, h, pct, running } from './ui.ts';
 
 export interface Result { drill: Drill; correct: boolean; pts: number; ev: Evidence; model: boolean | null; secs: number; guess?: string; farGuess?: number; farTruth?: number }
@@ -108,9 +108,10 @@ export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: nu
           view.ctx.textAlign = 'left'; view.ctx.fillText(abilityName(c.ab), sx + 12, sy + 12); view.ctx.globalAlpha = 1;
         }
       }
-      for (const k of d.kills) if (k.t <= showT && !(hideThem && k.t > d.freeze)) view.cross(k.vx, k.vy, d.players[k.v]?.us ? COLORS.them : COLORS.us);
+      for (const k of d.kills) if (k.t <= showT && !(hideThem && k.t > d.freeze)) view.cross(k.vx, k.vy, d.players[k.v]?.us ? COLORS.them : COLORS.us, 6, { id: `p${k.v}`, t: showT, ago: showT - k.t });
       if (d.type === 'site' && showT >= d.answer.t) view.pin(d.answer.x, d.answer.y, COLORS.warn, 'SPIKE');
-      for (const p of playersAt(d, showT)) {
+      // Before the answer nobody may start walking toward it, or turn to it.
+      for (const p of playersAt(before ? { ...d, snaps: d.snaps.filter(q => (q[0] as number) <= d.freeze) } : d, showT, view.path)) {
         if (!p.alive) continue;
         const pl = d.players[p.s];
         if ((hideThem && pl.us) || (hideUs && !pl.us)) continue;
@@ -123,10 +124,10 @@ export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: nu
           }
           for (const q of d.shots ?? []) if (q.s === p.s && q.t <= showT && (!seen || q.t > seen.t)) seen = { t: q.t, x: q.x, y: q.y };
           if (!seen || showT - seen.t > 2500) continue;
-          view.dot(seen.x, seen.y, COLORS.them, agentTag(pl.agent), { alpha: 1 - (showT - seen.t) / 2500 });
+          view.dot(seen.x, seen.y, COLORS.them, agentTag(pl.agent), { id: `p${p.s}`, t: showT, alpha: 1 - (showT - seen.t) / 2500 });
           continue;
         }
-        view.dot(p.x, p.y, pl.us ? COLORS.them : COLORS.us, agentTag(pl.agent), { dim: (!pl.us && !fog && !hideThem) || (d.type === 'next' && pl.us && p.s !== d.holder), ring: p.s === d.holder ? '#fff' : undefined });
+        view.dot(p.x, p.y, pl.us ? COLORS.them : COLORS.us, agentTag(pl.agent), { ...(before ? { id: `p${p.s}`, t: showT } : pose(d, p.s, showT)), dim: (!pl.us && !fog && !hideThem) || (d.type === 'next' && pl.us && p.s !== d.holder), ring: p.s === d.holder ? '#fff' : undefined });
       }
       if (phase === 'reveal' || phase === 'done') {
         if (phase === 'done') view.heat(ev.points, COLORS.accent);

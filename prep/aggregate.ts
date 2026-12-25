@@ -11,6 +11,7 @@ import type { Game } from './extract.ts';
 import { writeAhead } from './ahead.ts';
 import { forecast, heldGames, TEAMWIDE, type Habit } from './forecast.ts';
 import { checkFinder, moments, writeMoments } from './moments.ts';
+import { floors, hasHeight, pack } from './heights.ts';
 import { judge, measure, review, rules } from './plays.ts';
 import { positions, writeSpots, type PlayerSpots } from './positions.ts';
 import { listGames, predict } from './predict.ts';
@@ -27,7 +28,7 @@ export async function aggregate(out: string) {
   const gamesDir = path.join(out, 'games');
   const files = readdirSync(gamesDir).filter(f => f.endsWith('.json'));
   const callouts = loadCallouts(out);
-  const rasters = new Map<string, { b: any; w: number; h: number; c: Uint32Array }>();
+  const rasters = new Map<string, { b: any; w: number; h: number; c: Uint32Array; z: number[] }>();
   const byTeamMap = new Map<string, { file: string; date: string }[]>();
   const teamNames = new Map<string, { name: string; date: string; events: Set<string>; players: Map<string, string> }>();
 
@@ -39,7 +40,7 @@ export async function aggregate(out: string) {
     let R = rasters.get(g.map);
     if (!R) {
       const b = g.bounds, w = Math.ceil((b.max.x - b.min.x) / CELL), h = Math.ceil((b.max.y - b.min.y) / CELL);
-      R = { b, w, h, c: new Uint32Array(w * h) }; rasters.set(g.map, R);
+      R = { b, w, h, c: new Uint32Array(w * h), z: [] }; rasters.set(g.map, R);
     }
     const add = (x: number | null, y: number | null) => {
       if (x == null || y == null || !R) return;
@@ -48,7 +49,7 @@ export async function aggregate(out: string) {
     };
     for (const r of g.rounds) {
       for (const sn of r.snaps) for (let s = 0; s < 10; s++) add(sn[1 + s * 2], sn[2 + s * 2]);
-      for (const c of r.casts) add(c.x, c.y);
+      for (const c of r.casts) { add(c.x, c.y); const i = Math.floor((c.x - R.b.min.x) / CELL), j = Math.floor((c.y - R.b.min.y) / CELL); if (hasHeight(c) && i >= 0 && j >= 0 && i < R.w && j < R.h) R.z.push(j * R.w + i, c.z); }
       for (const k of r.kills) { add(k.kx, k.ky); add(k.vx, k.vy); }
     }
     for (const t of g.teams) {
@@ -82,7 +83,7 @@ export async function aggregate(out: string) {
     const bytes = Buffer.alloc(R.w * R.h);
     for (let i = 0; i < R.c.length; i++) bytes[i] = !keep[i] ? 0 : Math.max(1, Math.round(255 * Math.log(1 + R.c[i]) / Math.log(1 + max)));
     writeFileSync(path.join(mapsDir, `${map}.json`), JSON.stringify({
-      map, cell: CELL, bounds: R.b, w: R.w, h: R.h, density: bytes.toString('base64'), callouts: callouts.get(map) ?? [], view: transforms.get(map) ?? null,
+      map, cell: CELL, bounds: R.b, w: R.w, h: R.h, density: bytes.toString('base64'), height: pack(floors(R.w, R.h, i => bytes[i] > 0, R.z)), callouts: callouts.get(map) ?? [], view: transforms.get(map) ?? null,
     }));
   }
 

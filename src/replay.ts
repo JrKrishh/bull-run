@@ -1,13 +1,15 @@
-// Where each player is at round time t. GRID gives everyone's position at each event (about one
-// snapshot every 1-3 s); between two snapshots a dot holds, then slides over the last 1.2 s, so it never
-// "walks through walls" across a long gap. Dead players drop off at their death.
-import type { Drill } from './data.ts';
+// Where each player is at round time t. GRID gives everyone's position at each event (about one snapshot every 1-3 s).
+// Between two snapshots a player walks there, around the walls, and arrives on time; across a long gap they stay put and
+// leave as late as a walk allows. Dead players drop off at their death.
+import type { Drill, GameFile } from './data.ts';
+import { along, long, type Way } from './terrain.ts';
 
-const SLIDE = 1200;
+const WALK = 2.8, EVEN = 4000;   // m/s; a gap this long (ms) or shorter is one even walk
 
 export interface PlayerAt { s: number; x: number; y: number; alive: boolean; seenAgo: number }
 
-export function playersAt(d: Pick<Drill, 'players' | 'snaps' | 'kills'>, t: number): PlayerAt[] {
+/** path: the way around the walls (MapView.path); a straight line without it. */
+export function playersAt(d: Pick<Drill, 'players' | 'snaps' | 'kills'>, t: number, path?: (ax: number, ay: number, bx: number, by: number) => Way): PlayerAt[] {
   const out: PlayerAt[] = [];
   for (let s = 0; s < d.players.length; s++) {
     let a: (number | null)[] | null = null, b: (number | null)[] | null = null;
@@ -22,11 +24,7 @@ export function playersAt(d: Pick<Drill, 'players' | 'snaps' | 'kills'>, t: numb
     else {
       x = a[1 + s * 2] as number; y = a[2 + s * 2] as number; seen = t - (a[0] as number);
       if (b) {
-        const tb = b[0] as number, start = Math.max(a[0] as number, tb - SLIDE);
-        if (t > start) {
-          const k = (t - start) / (tb - start);
-          x += ((b[1 + s * 2] as number) - x) * k; y += ((b[2 + s * 2] as number) - y) * k;
-        }
+        const ta = a[0] as number, tb = b[0] as number, bx = b[1 + s * 2] as number, by = b[2 + s * 2] as number, way = path && t > tb - 60000 ? path(x, y, bx, by) : [[x, y], [bx, by]] as Way, take = Math.min(tb - ta, Math.max(EVEN, (long(way) / 100 / WALK) * 1000)); if (take) [x, y] = along(way, (t - (tb - take)) / take);
       }
     }
     if (death && t >= death.t) { x = death.vx; y = death.vy; }
@@ -36,3 +34,15 @@ export function playersAt(d: Pick<Drill, 'players' | 'snaps' | 'kills'>, t: numb
 }
 
 export const agentTag = (agent: string) => (agent === 'kay/o' ? 'KO' : agent.slice(0, 2).toUpperCase());
+
+/** Where each living player has been in the last `ms`, oldest first: their trail on the map. */
+export function trails(d: Parameters<typeof playersAt>[0], t: number, path?: Parameters<typeof playersAt>[2], ms = 7000): { s: number; way: Way }[] {
+  const at = Array.from({ length: 15 }, (_, k) => playersAt(d, t - ms + (ms * k) / 14, path)); return at[14].flatMap((p, i) => (p.alive ? [{ s: p.s, way: at.map(l => [l[i].x, l[i].y] as [number, number]) }] : []));
+}
+
+/** What the figure of player `s` does at `t`: where they look, known only as they use an ability or hit somebody (there is no crosshair track), and whether they are firing. */
+export function pose(r: { casts: Pick<GameFile['rounds'][number]['casts'][number], 't' | 's' | 'dx' | 'dy' | 'sl'>[]; kills: Drill['kills']; hits?: GameFile['rounds'][number]['hits'] }, s: number, t: number): { id: string; t: number; aim: number | null; shot?: number } {
+  let off = 900, aim: number | null = null, shot: number | undefined; const see = (at: number, dx: number, dy: number) => { const d = at > t ? (at - t) * 3 : t - at; if (d < off && (dx || dy)) { off = d; aim = Math.atan2(dy, dx); } };
+  for (const c of r.casts) if (c.s === s && c.sl !== 'PASSIVE') see(c.t, c.dx, c.dy); for (const k of r.kills) if (k.k === s && k.v !== s && k.kx != null) { see(k.t, k.vx - k.kx, k.vy - k.ky); if (t >= k.t && t - k.t < (shot ?? 450)) shot = t - k.t; }
+  for (const q of r.hits ?? []) if (q.a === s && q.ax != null) { see(q.t, q.vx - q.ax, q.vy - q.ay); if (t >= q.t && t - q.t < (shot ?? 450)) shot = t - q.t; } return { id: `p${s}`, t, aim, shot };
+}

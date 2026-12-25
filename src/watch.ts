@@ -6,7 +6,7 @@ type Shown = Pick<Evidence, 'key' | 'group' | 'text' | 'spot'> & { seen?: (reado
 type From = { team: Deck['team']; games: (Pick<Deck['games'][number], 'seriesId' | 'gameNumber' | 'date' | 'opp'> & { team?: Deck['team'] })[] };
 import { abilityName } from './habits.ts';
 import { COLORS, type MapView } from './mapview.ts';
-import { agentTag, playersAt } from './replay.ts';
+import { agentTag, playersAt, pose, trails } from './replay.ts';
 import { esc, h } from './ui.ts';
 
 /** Which part of the round shows it, in ms: from, to. */
@@ -43,10 +43,12 @@ export function watch(view: MapView, stage: HTMLElement, deck: From, ev: Shown, 
     if (ev.spot) view.pin(ev.spot.x, ev.spot.y, COLORS.warn, ev.spot.name);
     for (const m of ev.marks ?? []) view.ghost(m.x, m.y);
     for (const c of r.casts) { const age = t - c.t; if (age < 0 || age > 3000 || c.sl === 'PASSIVE') continue; const col = players[c.s]?.us ? color : other; view.arrow(c.x, c.y, c.dx, c.dy, col, 5, 1 - age / 3000); if (players[c.s]?.us) { const [x, y] = view.toScreen(c.x, c.y); view.note(x + 12, y + 12, abilityName(c.ab), col, Math.max(0.25, 1 - age / 3000)); } }
-    for (const k of r.kills) if (k.t <= t) view.cross(k.vx, k.vy, players[k.v]?.us ? color : other, 5);
+    for (const k of r.kills) if (k.t <= t) view.cross(k.vx, k.vy, players[k.v]?.us ? color : other, 5, { id: `p${k.v}`, t, ago: t - k.t });
+    for (const x of r.hits) { const a = t - x.t; if (a >= 0 && a < 220) view.shot(x.ax, x.ay, x.vx, x.vy, players[x.a]?.us ? color : other, 1 - a / 220); }
     if (r.plant && t >= r.plant.t) view.pin(r.plant.x, r.plant.y, COLORS.good, `SPIKE ${nearest(view.m.callouts.filter(c => / Site$/.test(c.name)), r.plant.x, r.plant.y)?.sup ?? ''}`);
     const who = /^(?:op|start|trap|job|moment|stand|smokeAtk|smokeDef)$/.test(kind) ? ev.key.split(':')[kind === 'job' ? 2 : 1] : '';
-    for (const p of playersAt({ players, snaps: r.snaps, kills: r.kills }, t)) if (p.alive) { const q = players[p.s]; view.dot(p.x, p.y, q.us ? color : other, agentTag(q.agent), { ring: who && q.us && q.name === who ? '#fff' : undefined, dim: !q.us }); }
+    const D = { players, snaps: r.snaps, kills: r.kills }; for (const x of trails(D, t, view.path)) view.trail(x.way, players[x.s].us ? color : other, players[x.s].us ? 0.7 : 0.35);
+    for (const p of playersAt(D, t, view.path)) if (p.alive) { const q = players[p.s]; view.dot(p.x, p.y, q.us ? color : other, agentTag(q.agent), { ...pose(r, p.s, t), ring: who && q.us && q.name === who ? '#fff' : undefined, dim: !q.us }); }
     clock.textContent = t < 0 ? `-${fmtTime(-t)}` : fmtTime(r.plant && t >= r.plant.t ? r.plant.t + 45000 - t : 100000 - t);
   };
   const tick = (at: number) => {

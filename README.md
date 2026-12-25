@@ -9,12 +9,13 @@ Pick your team, the opponent and the map. You get a plan in four parts: when the
 3. **What sets them apart.** Most habits are everybody's habits. The top of the plan names up to four things this opponent or one of its players does differently from other teams on the map (who takes the first fight, who comes late, whether they have the Operator less than others), what to expect because of it, and the rounds to watch.
 4. **An AI that explains it.** A language model gives jobs to your players and says why. A strong model writes the calls itself from the evidence: Claude, if you are signed in to its command line, or an open 27-billion-parameter model on a rented Hugging Face GPU. A small local model through Ollama (free) gets a narrower job: it takes the calls the evidence engine has already worked out, hands out the jobs and explains them.
 5. **A fact checker that does not trust the AI.** Every call must cite its evidence. Code then checks each number, player, agent and place against that evidence, refuses thrown-out advice, and refuses claims about the opponent that cite no habit of theirs. A refused call gets one rewrite, then it is thrown away and the built-in call stands. The screen says how many passed.
-6. **One click to the proof.** Each call is drawn on the map, and "Watch 12 rounds" replays the real rounds behind it, seen from above on a map drawn only from where pros have stood (no Riot artwork).
+6. **One click to the proof.** Each call is drawn on the map, and "Watch 12 rounds" replays the real rounds behind it on a 3D map built only from where pros have stood (no Riot artwork). Players run, shoot and fall as they did in the round, with a faint trail behind them; turn the map, zoom in, or click a player to follow them. The flat map is one click away.
 7. **Your own rounds.** The same plays, held against your team's last games on the map: how often you did each one, how often every team does, and the rounds you lost without it, ready to watch.
 8. **A timeout card.** Tick what the opponent did in each full-buy round, and it says what today changes in the plan and what it does not. It prints as one page with the calls, because players may not use devices in a match and coaches may read from paper. Or replay any of their real matches round by round and watch the card change its mind.
 9. **Where are they?** Put down the opponents you can see, set the clock, and the app finds the earlier rounds that looked like that: where the others were, which site was hit and how soon, and the rounds themselves to watch. Any round you are watching can be stopped and searched the same way, and a real moment can show where everybody really was.
-10. **Call the match.** Pick a match they have already played and watch it as if it were live. Before each round, and about every ten seconds in it, the app says what they will do next: where each player will be, which site they are going to hit, where the defenders set up, whether there will be an Operator or a trap. Then you watch it happen, every call gets a tick or a cross, and the score is kept next to the simplest guess.
-11. **Ask it.** "What if they get the Operator?" shows the matching evidence at once. The AI's answer follows, from the same evidence and through the same checker (4 to 10 s with a 4-billion-parameter model on a laptop); one that still fails after a rewrite is not shown.
+10. **All rounds at once.** Every round of one side and buy on one map and one clock, up to 130 at a time, colored by the site that was hit. The side shows in how many rounds somebody stands in each place at that second, and what was hit in those. Single out a player, a place or one round, and go from there to the full replay. It opens on full buys only, because everything at once is a crowd.
+11. **Call the match.** Pick a match they have already played and watch it as if it were live. Before each round, and about every ten seconds in it, the app says what they will do next: where each player will be, which site they are going to hit, where the defenders set up, whether there will be an Operator or a trap. Then you watch it happen: a pale figure runs the way each player was said to go, next to the real one. Every call gets a tick or a cross, and the score is kept next to the simplest guess.
+12. **Ask it.** "What if they get the Operator?" shows the matching evidence at once. The AI's answer follows, from the same evidence and through the same checker (4 to 10 s with a 4-billion-parameter model on a laptop); one that still fails after a rewrite is not shown.
 
 No model installed? The plan still works: the same evidence written out in plain words, and questions find the evidence without AI.
 
@@ -49,19 +50,23 @@ Claude and the GPU job get the evidence list only (habit sentences and player na
 
 **Short on time?** `npm run prep:quick` reads only the four events Cloud9 played in (115 of 857 series, about 4 min on 8 cores). Everything works, with fewer teams and a less experienced model. `npm run prep` later continues from there.
 
+**The trained model** behind "Call the match" is optional too: `npm run train` after `npm run prep`. It needs Python with PyTorch and a graphics card with 4 GB, takes one to two hours, and trains only on this machine: the data and the weights never leave it. Without it the app calls the match by search alone.
+
 Set `STL_DATA_DIR` if the data lives elsewhere. `npm run prep` also downloads the community callout table (place names and minimap orientation) from valorant-api.com once.
 
 ## What is in the data, and what is inferred
 
 | Shown | From |
 |---|---|
-| Player positions in the replay | GRID `seriesState` snapshots: every ability and damage event carries all ten players' positions (about one snapshot every 1 to 3 s). Between snapshots a dot holds, then slides over the last 1.2 s. |
+| Player positions in the replay | GRID `seriesState` snapshots: every ability and damage event carries all ten players' positions (about one snapshot every 1 to 3 s). **Between snapshots the movement is filled in**: the player walks to the next position, around the walls, and arrives when the data says so. After a long gap they wait first and leave as late as a walk allows. In a check on 200 real rounds the filled-in players stood off the floor 0.1% of the time (5.8% with straight lines) at a usual pace of 2.8 m/s. |
+| Which way a figure faces, and shots | They look where they aimed at each ability and each hit, and otherwise the way they walk. A line is drawn for each gun hit; GRID does not log misses. |
 | Utility and aim arrows | GRID `player-used-ability` joined to the ability supplement (exact caster position and aim at the cast). |
 | Where placed utility landed | **Estimated**: follow the caster's aim to the first wall (the edge of where anyone has ever stood), the floor (aim pointing down, from eye height) or the ability's reach. GRID does not record landing spots. |
 | "Which site" pause | About 12 s before the plant, always before three living attackers are within 18 m of the site, never before 0:05. Only rounds with a plant are used. |
 | Operator answer | Where the defending team's Operator holder got their first kill or died, in the first 45 s; otherwise where they stood at 0:20. |
 | Callout names, site letters | The callout table, matched to GRID coordinates (they share the game's coordinate frame). |
 | Map floor | Every position, cast and kill on that map across all 857 series, drawn as a density raster. |
+| Floor height in 3D | The middle height of the abilities used on each spot (the supplement has the caster's exact height). One height per spot, so where two floors lie on top of each other only one is drawn. Walls stand wherever nobody has ever stood; their height is made up. A map with few matches (Summit has three) has gaps in its floor. |
 | Aim direction | The line from shooter to victim at the first hit of each gun fight, and the caster's view at each ability. GRID has no continuous aim. |
 | Gun record | Fights that ended in a kill, with the gun each player last hit someone with that round (else the one they bought: GRID logs no gun pickups). |
 | Way into a site | The callout most attackers near the site had been at six seconds before the hit. |
@@ -201,28 +206,35 @@ Tried and dropped: walking distance around walls instead of straight lines (no b
 
 ## Calling a match before it happens
 
-"Call the match" plays back a real match and speaks first. `src/ahead.ts` takes where everybody was last seen, finds the earlier moments on that map in which a player stood there, came from there and had teammates and opponents in similar places, and looks at where those players were ten seconds later. The site comes from whole rounds that looked like this one, minus a little for each defender standing close to it. It sees all ten players, as an observer or a coach watching back does; a player in the match sees less.
+"Call the match" plays back a real match and speaks first. Two things decide together what it says.
 
-Two things keep it honest. It searches only matches played before this one, and says so when there are fewer than 20 on the map. And within the round it reads only what had been logged by that second: the feed has gaps, and the replay slides a dot toward its next sighting, so using the replay's positions would have given the future away. Tests change what comes later, and the calls must not move.
+**A trained model** (`src/net.ts`, `prep/net.py`), a small transformer with 324,145 weights. It reads the ten players (where they were last seen, from where, agent, gun, worth of their gear, damage taken and dealt, the spike), the latest abilities and kills, the state of the round and which sites this team hit before, and gives a chance to every place on the map for every player, to each site, and to a hit within ten seconds. It was trained on a laptop, one block of matches after the other: whatever it says about a match comes from a version that saw only earlier ones. PyTorch trains it, plain TypeScript runs it, and a test holds the two against each other.
 
-Latest 30% of matches (`npm run prep` repeats this, `prep/ahead.ts`):
+**A search through earlier matches.** `src/ahead.ts` takes where everybody was last seen, finds the earlier moments on that map in which a player stood there, came from there and had teammates and opponents in similar places, and looks at where those players were ten seconds later. The site comes from whole rounds that looked like this one, minus a little for each defender standing close to it.
 
-| Which site they hit, called | Calls | Right | It said | Their usual site | Nearest site |
-|---|---|---|---|---|---|
-| In the first 10 s | 497 | **67%** | 70% | 48% | 56% |
-| 10 to 30 s in | 771 | **72%** | 72% | 47% | 64% |
-| 30 to 50 s in | 388 | **78%** | 75% | 48% | 68% |
-| Later | 246 | **89%** | 79% | 48% | 82% |
+The model counts for 80% of a player's next place, 60% of the site and 90% of the hit; the 40–70% stretch of matches chose that. Without a trained model the search does it alone. The app sees all ten players, as an observer or a coach watching back does; a player in the match sees less.
 
-| Where a player is ten seconds later (17,633 calls) | Right | Simplest guess |
-|---|---|---|
-| First place named | **43%** | 35% they stay where they are |
-| One of the three places named | **76%** | 64% the three nearest places |
-| Calls drawn as sure ones (2,160) | **68%** | it said 62% |
+Two things keep it honest. It uses only matches played before this one, and says so when there are fewer than 20 on the map. And within the round it reads only what had been logged by that second: the feed has gaps, and the replay already walks a player toward their next sighting, so using the replay's positions would have given the future away. Tests change what comes later, and the calls must not move.
 
-"They hit a site in the next ten seconds": said 3%, came 2%; said 28%, came 26%; said 65%, came 65%. Where a defender sets up is the model in the next section: one of its three places is right 62% of the time, the usual three 47%.
+Latest 30% of matches, which neither the training nor any setting had seen (`node prep/ahead.ts` repeats this). "Search alone" is what the app did before it had the model:
 
-So the site is worth listening to, and a single player's next step is a lean, not a promise. A call is only made when somebody has just been seen, because the feed can go quiet for ten seconds; a call nobody can check is not scored. Tried and dropped: earlier rounds of the same match, the team's own rounds counting more, who carries the spike, and utility. None made the calls better.
+| Which site they hit, called | Calls | Right | It said | Search alone | Their usual site | Nearest site |
+|---|---|---|---|---|---|---|
+| In the first 10 s | 497 | **69%** | 71% | 67% | 48% | 56% |
+| 10 to 30 s in | 771 | **74%** | 75% | 72% | 47% | 64% |
+| 30 to 50 s in | 388 | **82%** | 80% | 78% | 48% | 68% |
+| Later | 246 | **91%** | 87% | 89% | 48% | 82% |
+
+| Where a player is ten seconds later (17,714 calls) | Right | Search alone | Simplest guess |
+|---|---|---|---|
+| First place named | **47%** (it said 48%) | 43% | 35% they stay where they are |
+| One of the three places named | **81%** | 76% | 64% the three nearest places |
+| Calls drawn as sure ones | **66%** of 5,229 (it said 66%) | 68% of 2,160 | |
+| After the plant, first place named (2,704 calls) | **53%** (it said 52%) | not called | 39% they stay where they are |
+
+"They hit a site in the next ten seconds": said 2%, came 2%; said 26%, came 26%; said 73%, came 72%. Where a defender sets up is the model in the next section: one of its three places is right 62% of the time, the usual three 47%.
+
+So the site is worth listening to, and a single player's next step is a lean, not a promise. A call is only made when somebody has just been seen, because the feed can go quiet for ten seconds; a call nobody can check is not scored. Tried and dropped: earlier rounds of the same match, the team's own rounds counting more, who carries the spike, and utility. None made the search better.
 
 ## How good are the predictions?
 
@@ -256,6 +268,7 @@ The GRID data is licensed only for this hackathon. This repository contains no d
 
 - TypeScript for both the data prep (run directly by Node 24) and the app (Vite).
 - **WebStorm 2026.3** (JetBrains): TODO before submitting, say what it was really used for.
+- [three.js](https://threejs.org) (MIT) for the 3D map. The figure and its movements come from the [Universal Animation Library](https://quaternius.com) by Quaternius (CC0), thinned out for the browser.
 - Claude Code as the coding agent.
 
 ## Licence

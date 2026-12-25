@@ -3,6 +3,7 @@
 // player: where they go and die, their guns, and what the team runs. There, click the map: "if they are here, what next?".
 import { angDiff, loadDeck, loadForecast, loadIndex, loadMap, loadModel, loadSpots, loadTeamFile, nearest, titleCase, type Deck, type GunRow, type PlayerFile, type PlayerSpots, type SpotGroup, type SpotRow, type Step, type TeamFile } from './data.ts';
 import { COLORS, MapView } from './mapview.ts';
+import { openRounds } from './rounds.ts';
 import { settle } from './plan.ts';
 import { agentTag } from './replay.ts';
 import { best, forecastOf, groupName, LIMITS, personal, rowText, STEPS, waysOf, WHAT, type Side } from './spots.ts';
@@ -56,10 +57,10 @@ export async function showPlayers() {
   };
   const names: [number, number][] = [];
   const label = (x: number, y: number, text: string, col: string) => { let [sx, sy] = view.toScreen(x, y); sx += 13; while (names.some(n => Math.abs(n[0] - sx) < 70 && Math.abs(n[1] - sy) < 12)) sy += 12; names.push([sx, sy]); view.note(sx, sy, text, col); };
-  const draw = () => {
+  view.redraw = () => draw(); const draw = () => {
     if (stop) return; view.drawBase(); names.length = 0; const t = T(), p = one();
     if (state.step === 'files') { drawFiles(); return; }
-    if (!p) { for (const x of t.players) { const b = best(x, state.side, state.step, state.site); if (b) spot(b.r, t.color, 1); } for (const x of t.players) { const b = best(x, state.side, state.step, state.site); if (b) { view.dot(b.r.x, b.r.y, t.color, agentTag(x.agent)); label(b.r.x, b.r.y, x.name, '#e8eef5'); } } return; }
+    if (!p) { for (const x of t.players) { const b = best(x, state.side, state.step, state.site); if (b) spot(b.r, t.color, 1); } for (const x of t.players) { const b = best(x, state.side, state.step, state.site); if (b) { view.dot(b.r.x, b.r.y, t.color, agentTag(x.agent), { aim: b.r.tx == null ? null : Math.atan2(b.r.ty! - b.r.y, b.r.tx - b.r.x) }); label(b.r.x, b.r.y, x.name, '#e8eef5'); } } return; }
     const rows = list(p); rows.forEach(({ r }, i) => { if (i !== state.row) spot(r, t.color, 0.35); }); rows.forEach(({ r }, i) => { if (i !== state.row) view.dot(r.x, r.y, t.color, String(i + 1), { alpha: 0.45 }); });
     const on = rows[state.row]; if (!on) return; spot(on.r, t.color, 1); view.heat(on.r.seen.map(s => ({ x: s[2], y: s[3] })), t.color, 1.6); view.dot(on.r.x, on.r.y, t.color, String(state.row + 1), { ring: '#fff', r: 11 }); label(on.r.x, on.r.y, on.r.out, '#e8eef5');
   };
@@ -110,17 +111,18 @@ export async function showPlayers() {
     return `${r.k} of ${g.n} (${pct(r.k / g.n)})${f ? ` · <b>expect ${pct(f.p)}</b>` : ''} · others ${pct(r.usual)}${l ? `<br>Anybody from here: most often ${l.to === r.out ? `inside ${esc(l.to)}` : `toward ${esc(l.to)}`} (${pct(l.p)}), ${l.m[0]}–${l.m[2]} m` : ''}`;
   };
   const rounds = (r: SpotRow) => { const n = new Set(r.seen.map(s => `${s[0]}:${s[1]}`)).size; return `${n} round${n > 1 ? 's' : ''}`; };
-  const words = () => {
+  const words = () => { wording(); side$.querySelector<HTMLButtonElement>('[data-together]')?.addEventListener('click', () => openRounds(state.player || null, state.side, state.whose)); };
+  const wording = () => {
     const step = state.step as Step, t = T(), p = one(), key = `${state.side} ${step}` as const, name = STEPS[state.side].find(([k]) => k === step)![1];
     const note = `<p class="note">${WHAT[key]} ${personal(state.side, step) ? 'In later matches this stayed with the player, so it comes with a forecast.' : 'In later matches this followed the map, not the player: their own past did not reliably say it better than the usual.'}${LIMITS[step] ? ` ${LIMITS[step]}` : ''}</p>`;
     const watchKey = (x: PlayerSpots, r: SpotRow) => ({ key: `moment:${x.name}`, group: state.whose === 'us' ? 'you' as const : 'them' as const, text: `${x.name}: ${rowText(step, r)}`, seen: r.seen, spot: { x: r.x, y: r.y, name: r.out } });
     if (!p) {
-      side$.innerHTML = `<div><div class="q">${esc(state.whose === 'us' ? us.name : them.name)}: ${esc(name.toLowerCase())}</div><div class="meta">${titleCase(sel.map)} · ${state.side === 'atk' ? 'attack' : 'defense'} · last ${t.deck.games.length} games here · each player's most used spot</div></div>${note}
+      side$.innerHTML = `<div><div class="q">${esc(state.whose === 'us' ? us.name : them.name)}: ${esc(name.toLowerCase())}</div><div class="meta">${titleCase(sel.map)} · ${state.side === 'atk' ? 'attack' : 'defense'} · last ${t.deck.games.length} games here · each player's most used spot</div><button class="see" data-together>Play all their rounds at once</button></div>${note}
         ${t.players.map((x, i) => { const b = best(x, state.side, step, state.site); return b ? `<button class="card spot" data-p="${i}"><b>${esc(x.name)}</b> <small>${titleCase(x.agent)}${b.g.what && /^[A-C]$/.test(b.g.what) ? ` · ${b.g.what}` : ''}</small><span>${esc(rowText(step, b.r))}</span><small>${worth(x, b.g, b.r)}</small></button>` : ''; }).join('') || '<div class="empty">Nothing seen here yet.</div>'}`;
       side$.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(b => (b.onclick = () => pick(state.whose, t.players[Number(b.dataset.p)].name))); return;
     }
     const rows = list(p), groups = [...new Set(rows.map(x => x.g))], ways = waysOf(p, state.side);
-    side$.innerHTML = `<div><div class="q">${esc(p.name)}: ${esc(name.toLowerCase())}</div><div class="meta">${titleCase(p.agent)} · ${titleCase(sel.map)} · ${state.side === 'atk' ? 'attack' : 'defense'}</div></div>${note}
+    side$.innerHTML = `<div><div class="q">${esc(p.name)}: ${esc(name.toLowerCase())}</div><div class="meta">${titleCase(p.agent)} · ${titleCase(sel.map)} · ${state.side === 'atk' ? 'attack' : 'defense'}</div><button class="see" data-together>Play all ${esc(p.name)}’s rounds at once</button></div>${note}
       ${groups.map(g => `<div class="card"><div class="evid">${esc(groupName(state.side, g).toUpperCase())}</div>${g.areas?.length ? `<div class="l">${step === 'peek' ? 'Areas they peek most' : 'Areas they hold most'}: ${g.areas.map(([a, n]) => `${esc(a)} ${pct(n / g.n)}`).join(', ')}.</div>` : ''}${rows.map((x, i) => (x.g !== g ? '' : `<div class="spot ${i === state.row ? 'on' : ''}" data-row="${i}"><b class="num">${i + 1}</b><span>${esc(rowText(step, x.r))}</span><small>${worth(p, g, x.r)}</small>${i === state.row ? `<button class="see" data-watch="${i}">Watch ${rounds(x.r)}</button>` : ''}</div>`)).join('')}</div>`).join('') || '<div class="empty">Nothing seen here yet.</div>'}
       ${ways.length ? `<div class="card"><div class="evid">HOW THEY FIGHT ON ${state.side === 'atk' ? 'ATTACK' : 'DEFENSE'} · ALL MAPS</div><table class="mini"><tr><th></th><th>${esc(p.name)}</th><th>Others</th></tr>${ways.map(w => `<tr class="${w.stands ? 'own' : ''}"><td>${w.name}</td><td>${w.own}</td><td>${w.usual}</td></tr>`).join('')}</table><div class="l">What to expect next match. Bold: far enough from others to plan on, and gaps like it came true again in later matches.</div></div>` : ''}`;
     side$.querySelectorAll<HTMLElement>('[data-row]').forEach(b => (b.onclick = e => { state.row = Number(b.dataset.row); close(); render(); }));
@@ -130,7 +132,7 @@ export async function showPlayers() {
   const render = () => {
     if (state.step === 'files' && !state.player) state.player = T().players[0].name;
     if (state.player && !one()) state.player = '';
-    people(); tools(); el.querySelector('#ask')!.textContent = state.step === 'files' ? 'Click the map: if they are here, what next?' : state.player ? 'Numbers match the list. Click a line to see its rounds.' : 'Each player’s most used spot. Click a name for the rest.';
+    view.canvas.classList.toggle('picking', state.step === 'files'); people(); tools(); el.querySelector('#ask')!.textContent = state.step === 'files' ? 'Click the map: if they are here, what next?' : state.player ? 'Numbers match the list. Click a line to see its rounds.' : 'Each player’s most used spot. Click a name for the rest.';
     if (state.step === 'files') info(side$, T().file, P(), near(), model); else words(); draw();
   };
   view.canvas.onclick = e => { if (state.step !== 'files') return; const r = view.canvas.getBoundingClientRect(), [x, y] = view.toWorld(e.clientX - r.left, e.clientY - r.top); q = { x, y }; render(); };
