@@ -12,7 +12,7 @@ const args = process.argv.slice(2);
 const jobs = Number(args[args.indexOf('--jobs') + 1]) || Math.max(1, availableParallelism() - 2);
 const OUT = path.resolve('local-data');
 const GAMES = path.join(OUT, 'games');
-const DONE = path.join(GAMES, '.done-v3'); // bump when extract.ts changes what it writes
+const DONE = path.join(GAMES, '.done-v4'); // bump when extract.ts changes what it writes
 
 async function extractAll() {
   mkdirSync(DONE, { recursive: true });
@@ -39,6 +39,12 @@ async function extractAll() {
   console.log(`extracted ${ok}, failed ${fail}, games on disk: ${readdirSync(GAMES).filter(f => f.endsWith('.json')).length}`);
 }
 
+/** The data's own list of games against what is on disk. Left out on purpose: second feed sessions and games of fewer than ten rounds. */
+function missing() {
+  const listed = parseCsv(readFileSync(path.join(DATA_DIR, 'meta', 'games.csv'), 'utf8')).filter(g => g.title === 'val' && g.session === '1' && Number(g.team1_score) + Number(g.team2_score) >= 10 && existsSync(path.join(DONE, g.series_id)));
+  const gone = listed.filter(g => !existsSync(path.join(GAMES, `${g.series_id}-${g.game_number}.json`))); console[gone.length ? 'warn' : 'log'](`games listed in the data: ${listed.length}, missing here: ${gone.length}${gone.length ? ` (${gone.slice(0, 10).map(g => `${g.series_id}-${g.game_number}`).join(', ')})` : ''}`);
+}
+
 // Callout names and minimap orientation (community table built from the game's files; no Riot art is used).
 async function fetchCallouts() {
   const f = path.join(OUT, 'ref', 'valorant-api-maps.json');
@@ -51,5 +57,5 @@ async function fetchCallouts() {
   } catch (e) { console.warn(`could not fetch callout names (${e}); maps will have no place names`); }
 }
 
-if (!args.includes('--aggregate-only')) await extractAll();
+if (!args.includes('--aggregate-only')) { await extractAll(); missing(); }
 if (!args.includes('--extract-only')) { await fetchCallouts(); await aggregate(OUT); }

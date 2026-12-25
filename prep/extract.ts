@@ -61,6 +61,15 @@ export function setFreezeEnd(R: Round, at: number) {
   R.fe = at;
 }
 
+/** The players of a game. After a swap between games GRID goes on listing the one who left, as inactive. */
+export const playing = (teams: any[]): Game['players'] => teams.flatMap(t => (t.players ?? []).filter((p: any) => p.participationStatus !== 'inactive').map((p: any) => ({ id: p.id, name: p.name, team: t.id, agent: p.character?.id ?? '' })));
+
+/** Three feeds that GRID marked invalid hold rounds of another map under the same game. On this map nothing is cast more than 20 m outside it, but for a stray one; so three such rounds mean another map, from the first of them to the last. */
+export function played<R extends Pick<Round, 'casts'>>(rounds: R[], b: Game['bounds']): R[] {
+  const far = b?.min ? rounds.flatMap((r, i) => (r.casts.some(c => Math.max(b.min.x - c.x, c.x - b.max.x, b.min.y - c.y, c.y - b.max.y) > 2000) ? [i] : [])) : [];
+  return far.length < 3 ? rounds : rounds.filter((_, i) => i < far[0] || i > far.at(-1)!);
+}
+
 export async function extract(sid: string, outDir: string, meta: { event: string } = { event: '' }) {
   const feed = path.join(DATA_DIR, 'val', `events_${sid}_grid.jsonl.zst`);
   const suppFile = path.join(DATA_DIR, 'val-ability-supplements', `${sid}.jsonl.zst`);
@@ -77,9 +86,9 @@ export async function extract(sid: string, outDir: string, meta: { event: string
     const last = gs[gs.length - 1];
     if (!last?.id) return;
     if (!games.has(last.id)) {
+      g = null; round = null;                              // never write a new game's rounds into the one before it
       if (!last.map?.name || !last.teams?.length) return;  // need a full state to start a game
-      const players: Game['players'] = [], slots = new Map<string, number>();
-      for (const t of last.teams) for (const p of t.players ?? []) { slots.set(p.id, players.length); players.push({ id: p.id, name: p.name, team: t.id, agent: p.character?.id ?? '' }); }
+      const players = playing(last.teams), slots = new Map(players.map((p, i) => [p.id, i]));
       if (players.length !== 10) return;
       games.set(last.id, {
         seriesId: sid, gameId: last.id, gameNumber: last.sequenceNumber ?? games.size + 1, map: last.map.name,
@@ -199,7 +208,7 @@ export async function extract(sid: string, outDir: string, meta: { event: string
   const written: string[] = [];
   for (const gm of games.values()) {
     if (rolledBack.has(gm.gameId)) continue;
-    gm.rounds = gm.rounds.filter(r => r.atk && r.win).sort((a, b) => a.n - b.n);
+    gm.rounds = played(gm.rounds.filter(r => r.atk && r.win).sort((a, b) => a.n - b.n), gm.bounds);
     if (gm.rounds.length < 10) continue;
     for (const r of gm.rounds) for (const l of [r.snaps, r.casts, r.kills, r.hits] as any[][]) l.sort((a, b) => (a.t ?? a[0]) - (b.t ?? b[0])); // GRID logs a few events late
     const f = path.join(outDir, `${sid}-${gm.gameNumber}.json`);
