@@ -1,0 +1,7 @@
+# What only this computer needs
+/shelf/
+/workspace.xml
+/httpRequests/
+/dataSources/
+/dataSources.local.xml
+/AugmentWebviewStateStore.xml

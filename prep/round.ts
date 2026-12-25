@@ -2,11 +2,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Game, Round } from './extract.ts';
+import { nearest, type Callout } from '../src/data.ts';
+export { nearest, type Callout };
 
 export const CELL = 50; // cm per raster cell
 export const PLACEABLE = new Set(['trapwire', 'spycam', 'alarmbot', 'turret', 'trademark', 'sonic-sensor', 'shear', 'razorvine', 'barrier-mesh']);
-
-export interface Callout { name: string; sup: string; x: number; y: number }
 
 // Minimap orientation per map: u = y * xMul + xAdd, v = x * yMul + yAdd (u, v in 0..1, as players see the map).
 export const transforms = new Map<string, { xMul: number; yMul: number; xAdd: number; yAdd: number }>();
@@ -25,11 +25,6 @@ export function loadCallouts(out: string): Map<string, Callout[]> {
   return res;
 }
 
-export const nearest = (cs: Callout[], x: number, y: number) => {
-  let best = cs[0], bd = Infinity;
-  for (const c of cs) { const d = (c.x - x) ** 2 + (c.y - y) ** 2; if (d < bd) { bd = d; best = c; } }
-  return best;
-};
 export const sitesOf = (cs: Callout[]) => cs.filter(c => / Site$/.test(c.name));
 
 export function econ(r: Round, slots: number[]): 'pistol' | 'eco' | 'force' | 'full' {

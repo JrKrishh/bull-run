@@ -1,0 +1,11 @@
+# GRID data is licensed for this hackathon only: JetBrains AI tools must not read it.
+# Junie only asks before opening a listed file, and Brave mode does not ask at all, so an
+# unattended run belongs in a copy of the code without local-data/ (see .junie/AGENTS.md).
+local-data/
+public/local-data/
+*.zst
+*.jsonl
+*.parquet
+*.sqlite
+*.duckdb
+.env

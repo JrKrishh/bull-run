@@ -10,7 +10,9 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - No Riot artwork: the map floor is drawn from position density; agent badges are text tags; callout names come
   from the community table (valorant-api.com, fetched at prep time, not committed).
 - A JetBrains tool must be genuinely used (WebStorm installed at `C:\Users\BCE\Apps\WebStorm-2026.3.2`).
-  Commit `.idea/` (minus workspace.xml) as evidence.
+  Commit `.idea/` (minus workspace.xml) as evidence, and write every real use into `docs/jetbrains.md`, never one that did not happen.
+  Its inspections run without a sign-in and with WebStorm closed (4-6 min): set `WEBIDE_PROPERTIES` to `local-data/ws/idea.properties`, then
+  `inspect.bat <project> <project>\.idea\inspectionProfiles\Project_Default.xml <output> -v2` with Windows paths. Known and fine: 7 findings.
 - Commit only when Yang asks. No AI attribution lines.
 
 ## Layout

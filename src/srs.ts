@@ -23,7 +23,6 @@ export function addProfile(name: string, role: string) {
   store.profiles.push(p); store.current = p.id; save(); return p;
 }
 export function setCurrent(id: string) { store.current = id; save(); }
-export function removeProfile(id: string) { store.profiles = store.profiles.filter(p => p.id !== id); delete store.progress[id]; delete store.reads?.[id]; delete store.tests?.[id]; if (store.current === id) store.current = store.profiles[0]?.id ?? null; save(); }
 
 export const reads = (id: string): Read[] => store.reads?.[id] ?? [];
 export function addRead(id: string, r: Read) { const all = (store.reads ??= {}), l = (all[id] ??= []); l.push(r); if (l.length > 2000) l.shift(); save(); }

@@ -307,7 +307,7 @@ The GRID data is licensed only for this hackathon. This repository contains no d
 ## Built with
 
 - TypeScript for both the data prep (run directly by Node 24) and the app (Vite).
-- **WebStorm 2026.3** (JetBrains): TODO before submitting, say what it was really used for.
+- **WebStorm 2026.3** (JetBrains): its inspections over the whole project (176 findings read, 23 fixed) and the run configurations in `.run/`. What it found and what was done about it: [docs/jetbrains.md](docs/jetbrains.md).
 - [three.js](https://threejs.org) (MIT) for the 3D map. The figure and its movements come from the [Universal Animation Library](https://quaternius.com) by Quaternius (CC0), thinned out for the browser.
 - Claude Code as the coding agent.
 

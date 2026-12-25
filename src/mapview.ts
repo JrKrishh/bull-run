@@ -30,7 +30,7 @@ export class MapView {
   redraw: (() => void) | null = null;
   /** In 3D: the camera stays with this player (a dot's id). Set by a click on the player too. */
   follow: string | null = null; private seen: { id: string; x: number; y: number }[] = [];
-  private stage: Stage | null = null; private nth = 0; private due = false; private way: ReturnType<typeof walker> | null = null; private buttons: HTMLElement;
+  private stage: Stage | null = null; private nth = 0; private due = false; private way: ReturnType<typeof walker> | null = null; private readonly buttons: HTMLElement;
 
   constructor(canvas: HTMLCanvasElement, m: MapData) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d')!; this.m = m;
@@ -52,7 +52,6 @@ export class MapView {
     if (!deep && this.stage) { this.stage.canvas.remove(); this.stage.controls?.dispose(); this.stage = null; turn = null; }
     this.buttons.dataset.on = deep ? '3' : '2'; this.fit(); this.redraw?.();
   }
-  get in3d() { return !!this.stage; }
   /** In 3D: fly to where these spots can be seen, or back to the whole map. The flat map always shows all of it. */
   fly(spots: [number, number][], room: number, ms: number) { this.follow = null; this.stage?.fly(spots, room, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms); }
   /** How somebody walks between two places on this map, around its walls. */

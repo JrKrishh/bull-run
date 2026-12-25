@@ -80,7 +80,7 @@ const JOB: Record<Phase, string> = {
 const lines = (K: Pack, ids: (e: Pack['evidence'][number]) => boolean) => K.evidence.filter(ids).map(e => `${e.id}: ${e.brief}`).join('\n');
 /** Clean ids out of the sentences and fill in citations it forgot where only one line can be meant. */
 export function tidy(K: Pack, c: any, phase: Phase, whole = false): Call {
-  const names = (t: string) => K.names.reduce((q, n) => (n.length < 3 ? q : q.replace(new RegExp(`(?<!\\w)${n.replace(/[^\w]/g, '\\$&')}(?!\\w)`, 'gi'), m => (m === m.toLowerCase() ? m : n))), t);   // "Oxy" -> "OXY"
+  const names = (t: string) => K.names.reduce((q, n) => (n.length < 3 ? q : q.replace(new RegExp(`(?<!\\w)${n.replace(/\W/g, '\\$&')}(?!\\w)`, 'gi'), m => (m === m.toLowerCase() ? m : n))), t);   // "Oxy" -> "OXY"
   const clean = (s: unknown) => names(String(s ?? '')).replace(/\s*[[(](?:[TYWLX]\d+(?:,\s*)?)+[\])]/g, '').replace(/\s*\b(?:cit(?:e|es|ed|ing)|evidence|sources?):?\s*(?:[TYWLX]\d+(?:,| and)?\s*)+\.?/gi, '').trim();
   const call: Call = { phase, title: clean(c.title).replace(/\.$/, ''), do: clean(c.do), why: clean(c.why), cites: (Array.isArray(c.cites) ? c.cites : []).map((s: unknown) => String(s).replace(/[^A-Z0-9]/g, '')) };
   return { ...call, cites: complete(K, call, whole ? null : phase) };

@@ -52,7 +52,7 @@ export function checkFinder(all: Map<string, Moments>, callouts: Map<string, Cal
     const ways = spots.map(s => { const w = toWorld(M, s); return cs.map((c, z) => ({ z, d: Math.hypot(c.x - w.x, c.y - w.y) })).sort((a, b) => a.d - b.d).map(q => q.z); }), near = [...new Set([0, 1, 2].flatMap(i => ways.map(w => w[i])))].slice(0, 3);
     const O = S[side].others; for (const c of line.slice(k)) { const z = at(c); O.n++; O.said += p.reduce((a, q) => a + q.p, 0); O.search += +p.some(q => q.z === z); O.usual += +usual.includes(z); O.near += +near.includes(z); }
     if (!r.site) continue;
-    const T = S[side].site, go = next(M, f, step).filter(q => q.site !== '-'), votes = spots.map(s => { const w = toWorld(M, s); return nearest(sites, w.x, w.y).sup; }), most = [...new Set(votes)].sort((a, b) => votes.filter(v => v === b).length - votes.filter(v => v === a).length)[0], top = Object.entries(f.sites).filter(q => q[0] !== '-').sort((a, b) => b[1] - a[1])[0];
+    const T = S[side].site, go = next(M, f).filter(q => q.site !== '-'), votes = spots.map(s => { const w = toWorld(M, s); return nearest(sites, w.x, w.y).sup; }), most = [...new Set(votes)].sort((a, b) => votes.filter(v => v === b).length - votes.filter(v => v === a).length)[0], top = Object.entries(f.sites).filter(q => q[0] !== '-').sort((a, b) => b[1] - a[1])[0];
     if (!go.length || !top) continue; T.n++; T.said += go[0].p / go.reduce((a, q) => a + q.p, 0); T.search += +(go[0].site === r.site); T.near += +(most === r.site); T.usual += +(top[0] === r.site);
   }
   const share = (c: Check): Check => ({ usual: +(c.usual / c.n).toFixed(3), near: +(c.near / c.n).toFixed(3), search: +(c.search / c.n).toFixed(3), said: +(c.said / c.n).toFixed(3), n: c.n });

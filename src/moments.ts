@@ -68,7 +68,7 @@ export function others(f: Found, zone: Uint8Array): { z: number; p: number }[] {
   const sum = p.reduce((a, b) => a + b, 0) || 1; return [...p].map((v, z) => ({ z, p: v / sum })).filter(q => q.p > 0).sort((a, b) => b.p - a.p);
 }
 /** Which site they get three players onto (or plant at), "-" for none, and how many seconds from now it usually takes. */
-export function next(M: Moments, f: Found, step: number): { site: string; p: number; secs: number | null }[] {
+export function next(M: Moments, f: Found): { site: string; p: number; secs: number | null }[] {
   const n = Object.values(f.sites).reduce((a, b) => a + b, 0) || 1, p: Record<string, number> = Object.fromEntries(Object.entries(f.sites).map(([k, v]) => [k, (NEXT.usual * v) / n])), when: Record<string, [number, number][]> = {};
   for (const l of f.like) { const r = M.rounds[l.r], k = r.site ?? '-', w = weight(l, NEXT); p[k] = (p[k] ?? 0) + w; if (r.hit != null && r.hit > l.s * STEP) (when[k] ??= []).push([r.hit - l.s * STEP, w]); }
   const sum = Object.values(p).reduce((a, b) => a + b, 0) || 1, mid = (l: [number, number][] = []) => { const all = l.reduce((a, q) => a + q[1], 0); let a = 0; for (const [t, w] of l.sort((x, y) => x[0] - y[0])) if ((a += w) >= all / 2) return Math.round(t); return null; };

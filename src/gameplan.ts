@@ -171,7 +171,7 @@ export function different(K: Pack, most = 4): Evidence[] {
 }
 
 /** The evidence a question is about, by its words: instant, and all there is without a writer. Rare words count most. */
-const SAME: [RegExp, string][] = [[/\b(?:op|awp|sniper)\b/g, 'operator'], [/\b(?:lurk\w*|flank\w*)/g, 'lurk'], [/\b(?:post-?plant)/g, 'after plant'], [/\b(?:sentinel|setup|set-up)\w*/g, 'sets'], [/\b(?:eco|force)\w*/g, 'buys'], [/\b(?:trade|trading)\b/g, 'traded'], [/\b(?:entry|entries|duel\w*)/g, 'first fight'], [/\b(?:rotat\w+|stack\w*)/g, 'move people early'], [/\b(?:fak(?:e|es|ing)|bluff\w*)\b/g, 'show another site first'], [/\bweak\w*/g, 'lost most often']];
+const SAME: [RegExp, string][] = [[/\b(?:op|awp|sniper)\b/g, 'operator'], [/\b(?:lurk\w*|flank\w*)/g, 'lurk'], [/\bpost-?plant/g, 'after plant'], [/\b(?:sentinel|setup|set-up)\w*/g, 'sets'], [/\b(?:eco|force)\w*/g, 'buys'], [/\b(?:trade|trading)\b/g, 'traded'], [/\b(?:entry|entries|duel\w*)/g, 'first fight'], [/\b(?:rotat\w+|stack\w*)/g, 'move people early'], [/\b(?:fak(?:e|es|ing)|bluff\w*)\b/g, 'show another site first'], [/\bweak\w*/g, 'lost most often']];
 const SKIP = new Set('the and for are how what who when where why with they their them our you your should can could would will does did not this that from have has get gets into about against than then there most more often usually best way play team map round rounds match if we do is it in on at of to'.split(' '));
 export function search(K: Pack, question: string, most = 4): Evidence[] {
   const words = (s: string) => SAME.reduce((t, [a, b]) => t.replace(a, b), s.toLowerCase()).match(/[a-z0-9/]+/g)?.map(w => (w.length > 4 ? w.replace(/(?:ing|es|s)$/, '') : w)) ?? [];
@@ -267,7 +267,7 @@ export function complete(K: Pack, c: Call, phase: Phase | null): string[] {
   const cites = new Set(c.cites.filter(id => K.evidence.some(e => e.id === id))), text = `${c.title}. ${c.do} ${c.why}`, pool = K.evidence.filter(e => e.group !== 'out' && (!phase || e.phase === phase || e.phase == null));
   const said = (f: (e: Evidence) => boolean) => [...cites].some(id => f(K.evidence.find(e => e.id === id)!)), find = (f: (e: Evidence) => boolean) => { if (said(f)) return; const l = pool.filter(f), them = l.filter(e => e.group === 'them'); if (l.length === 1) cites.add(l[0].id); else if (them.length === 1) cites.add(them[0].id); };
   for (const p of K.places) if (has(text, p) && !/ Site$/.test(p)) find(e => has(e.brief, p));
-  for (const q of text.matchAll(/\d+ ?(?:m|s|seconds)\b/g)) find(e => new RegExp(`\\b${parseInt(q[0], 10)} ?(?:m|s)\\b`).test(e.brief));
+  for (const q of text.matchAll(/\d+ ?(?:[ms]|seconds)\b/g)) find(e => new RegExp(`\\b${parseInt(q[0], 10)} ?[ms]\\b`).test(e.brief));
   const own = K.evidence.find(e => e.group === 'you' && e.key === 'roster'); if (own && K.names.some(n => has(text, n) && has(own.text, n))) cites.add(own.id);
   return [...cites];
 }

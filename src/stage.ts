@@ -36,7 +36,7 @@ export class Stage {
   private lands = new Map<string, { t: Terrain; g: THREE.Group }>(); private model: GLTF | null = null; private clips = new Map<Clip, THREE.AnimationClip>(); private crew = new Map<string, Figure>(); private paint = new Map<string, THREE.MeshLambertMaterial>(); private m!: MapData; private over: HTMLCanvasElement | null = null; private wide = 1; private high = 1; private ray = new THREE.Raycaster(); private v = new THREE.Vector3();
   private u0 = 0; private v0 = 0; private per = 100; private uv: (x: number, y: number) => [number, number] = () => [0, 0]; private points: THREE.Vector3[] = []; private near: string | null = null; private hands = false;
 
-  private redraw: () => void;
+  private readonly redraw: () => void;
 
   constructor(redraw: () => void) {
     this.redraw = redraw; this.map = null!; this.gl.setClearColor('#0b1016'); this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFShadowMap; this.gl.shadowMap.autoUpdate = false;
@@ -144,7 +144,7 @@ export class Stage {
     if (dt > 0 && !jump) f.pace += (Math.min(8, d / dt) - f.pace) * Math.min(1, dt * 8); else if (jump) f.pace = 0;
     const ease = jump ? 1 : 1 - Math.exp(-Math.abs(dt) * 12); if (p.aim != null) { const c = this.put(x + Math.cos(p.aim) * 100, y + Math.sin(p.aim) * 100, 0, new THREE.Vector3()); turn(Math.atan2(c.x - b.x, c.z - b.z), f.used && !dt ? 1 : ease); } else if (d > 0.02 && !jump) turn(Math.atan2(b.x - a.x, b.z - a.z), ease);
     f.x = x; f.y = y; f.t = p.t; f.used = true; const v = p.fell != null ? 0 : f.pace, mix = (k: Clip, w: number) => { const A = f!.act[k], now = A.getEffectiveWeight(); A.setEffectiveWeight(now + (w - now) * (jump || !now && !w ? 1 : Math.max(0.02, 1 - Math.exp(-Math.abs(dt) * 10)))); }, live = p.fell == null ? 1 : 0, fire = live && p.shot != null && p.shot < 450 ? 1 : 0;
-    const walk = Math.max(0, Math.min(1, v / 1)) * (1 - Math.max(0, Math.min(1, (v - 2.2) / 1))), run = Math.max(0, Math.min(1, (v - 2.2) / 1)) * (1 - Math.max(0, Math.min(1, (v - 5) / 1))), dash = Math.max(0, Math.min(1, (v - 5) / 1));
+    const walk = Math.max(0, Math.min(1, v)) * (1 - Math.max(0, Math.min(1, v - 2.2))), run = Math.max(0, Math.min(1, v - 2.2)) * (1 - Math.max(0, Math.min(1, v - 5))), dash = Math.max(0, Math.min(1, v - 5));
     mix('walk', live * walk); mix('jog', live * run); mix('sprint', live * dash); mix('stand', live * Math.max(0, 1 - walk - run - dash)); mix('fire', fire); mix('hold', live - fire); f.act.fall.setEffectiveWeight(1 - live);
     for (const k of ['walk', 'jog', 'sprint'] as const) f.act[k].setEffectiveTimeScale(Math.max(0.6, Math.min(1.6, v / PACE[k]))); if (p.fell != null) { f.act.fall.paused = false; f.act.fall.time = Math.min(this.clips.get('fall')!.duration - 0.02, p.fell / 1000); } if (fire) { f.act.fire.paused = false; f.act.fire.time = p.shot! / 1000; }
     f.mixer.update(jump ? 0 : Math.max(0, dt)); f.root.position.copy(this.put(x, y, this.map.height(x, y))); f.root.scale.setScalar(size); f.body.rotation.y = f.yaw; f.ring.visible = live === 1; f.ring.material.color.set(p.ring ? '#ffffff' : p.color); f.ring.material.opacity = p.alpha * 0.9; return 1.9 * size;

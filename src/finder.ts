@@ -62,7 +62,7 @@ export async function showFinder(): Promise<void> {
   };
   const bar = (name: string, p: number, more = '') => `<div class="odds"><span>${esc(name)}</span><i><u style="width:${Math.round(100 * p)}%"></u></i><b>${pct(p)}</b><small>${more}</small></div>`;
   const words = () => {
-    const { side, spots } = state, left = state.them - spots.length, p = others(F0, zone), close = F0.like.filter(l => l.v <= CLOSE), own = close.filter(l => l.own).length, go = next(M, F0, state.step), atk = side === 'atk', C = F.finder?.[side], r = state.real && M.rounds[state.real.r], G = r && M.games[r.g];
+    const { side, spots } = state, left = state.them - spots.length, p = others(F0, zone), close = F0.like.filter(l => l.v <= CLOSE), own = close.filter(l => l.own).length, go = next(M, F0), atk = side === 'atk', C = F.finder?.[side], r = state.real && M.rounds[state.real.r], G = r && M.games[r.g];
     const pickOf = (id: string, v: number, name: string) => `<label class="lives">${name} <select ${id}>${[5, 4, 3, 2, 1].map(k => `<option ${k === v ? 'selected' : ''}>${k}</option>`).join('')}</select></label>`;
     $('.clockbar b').textContent = fmtTime(100000 - state.step * STEP * 1000); slider.value = String(state.step);
     $('.calls').innerHTML = `<h2>Where are the others?</h2><p class="note">Click the map where you see an opponent. Drag to move, click again to take away. Set the clock under the map.</p>

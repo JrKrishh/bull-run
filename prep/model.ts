@@ -10,7 +10,7 @@ export const top = (d: Dist, k = 1) => [...d].sort((a, b) => b[1] - a[1]).slice(
  */
 export class Backoff {
   private tables = new Map<string, { n: number; c: Map<string, number> }>();
-  private strength: number[];
+  private readonly strength: number[];
   constructor(strength: number[]) { this.strength = strength; }
 
   /** Distribution after each level; the last one uses everything. keys go from general to specific. */
@@ -40,7 +40,7 @@ export class Backoff {
 /** Pick one of several options (sites) from features of each option: one set of weights shared by every map and team. */
 export class Choice {
   w: number[]; readonly names: string[];
-  private g: number[];
+  private readonly g: number[];
   constructor(names: string[]) { this.names = names; this.w = names.map(() => 0); this.g = names.map(() => 1e-6); }
   probs(x: number[][]): number[] {
     const s = x.map(f => f.reduce((a, v, i) => a + v * this.w[i], 0)), m = Math.max(...s);
@@ -69,7 +69,7 @@ export const angDiff = (a: number, b: number) => { const d = Math.abs(a - b) % (
 /** Which way someone shoots from a place: a 36-way direction histogram, general habits first, then finer spot, then the player. */
 export class Aim {
   private h = new Map<string, Float64Array>();
-  private strength: number[];
+  private readonly strength: number[];
   constructor(strength: number[]) { this.strength = strength; }
   /** Direction and share of fights within 30 degrees after each level; null until something is known. */
   levels(keys: string[]): ({ angle: number; share: number } | null)[] {
@@ -99,7 +99,7 @@ export class Aim {
 /** Who wins a gun fight: gun against gun, then player skill, then each player's skill with that particular gun. */
 export class Duel {
   private gun = new Map<string, number>(); private who = new Map<string, number>(); private both = new Map<string, number>();
-  private rate: [number, number, number];
+  private readonly rate: [number, number, number];
   constructor(rate: [number, number, number] = [0.02, 0.05, 0.03]) { this.rate = rate; }
   /** P(first player wins), using the first `level` parts: 1 guns, 2 + player, 3 + player with this gun. */
   p(a: string, ga: string, b: string, gb: string, level: 1 | 2 | 3 = 3) {

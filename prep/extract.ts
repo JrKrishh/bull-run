@@ -166,8 +166,8 @@ export async function extract(sid: string, outDir: string, meta: { event: string
       if (type === 'player-used-ability') {
         const s = sl(e.actor?.id); if (s < 0) continue;
         const c = supp.get(e.id);
-        const ip = c?.interpolated, fb = c?.frame_before, fa = c?.frame_after;
-        let src = ip;
+        const fb = c?.frame_before, fa = c?.frame_after;
+        let src = c?.interpolated;
         if (c?.quality === 'gap_exceeded') src = (Math.abs(fb?.offset_ms ?? 1e9) <= Math.abs(fa?.offset_ms ?? 1e9)) ? fb : fa;
         const gp = e.actor?.state?.game?.position;
         R.casts.push({

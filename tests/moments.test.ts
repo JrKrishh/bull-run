@@ -23,9 +23,9 @@ describe('where are they', () => {
   });
   it('says where the others were and where they went', () => {
     const f = find(M, ask({ spots: [[20, 20], [20, 120]] }), zone); expect(['B Main', 'B Lobby']).toContain(name(others(f, zone)[0].z));
-    const go = next(M, f, 5); expect(go[0]).toMatchObject({ site: 'B', secs: 20 }); expect(go.reduce((a, q) => a + q.p, 0)).toBeCloseTo(1); expect(others(f, zone).reduce((a, q) => a + q.p, 0)).toBeCloseTo(1);
+    const go = next(M, f); expect(go[0]).toMatchObject({ site: 'B', secs: 20 }); expect(go.reduce((a, q) => a + q.p, 0)).toBeCloseTo(1); expect(others(f, zone).reduce((a, q) => a + q.p, 0)).toBeCloseTo(1);
   });
-  it('gives the usual when nobody has been put down', () => { const f = find(M, ask({ spots: [] }), zone); expect(f.like).toEqual([]); expect(next(M, f, 5)[0].site).toBe('A'); expect(next(M, f, 5)[0].p).toBeCloseTo(0.75); });
+  it('gives the usual when nobody has been put down', () => { const f = find(M, ask({ spots: [] }), zone); expect(f.like).toEqual([]); expect(next(M, f)[0].site).toBe('A'); expect(next(M, f)[0].p).toBeCloseTo(0.75); });
   it('never looks at the match itself or at later ones', () => {
     expect(find(M, ask({ upto: 3 }), zone).like.every(l => M.rounds[l.r].g < 3)).toBe(true); expect(find(M, ask({ skip: 3 }), zone).like.some(l => M.rounds[l.r].g === 3)).toBe(false);
   });
