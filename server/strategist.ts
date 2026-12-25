@@ -68,11 +68,13 @@ Rules:
 4. Write no numbers at all. The app shows them next to your sentence.
 5. Never recommend X advice. You may say it is not worth the time, and cite it. L advice is a sensible default: recommend it, say it is not proven, and never tell them not to do it. At most one call may be about what not to do.
 6. Do not promise a result. Do not invent habits.
-7. Players are "they", never "he" or "she". Do not mix advice for a retake with advice for your own plant.
+7. "Stand at one place and watch another" is a crosshair: an ability against it goes to the place where they stand, and showing yourself in the place they watch puts you in their sight. A place where their defenders set up is held: go in somewhere else, or say how you clear it first.
+8. Players are "they", never "he" or "she". Do not mix advice for a retake with advice for your own plant.
 "title": at most six words, an instruction. "do": one or two sentences with the instruction. "why": one sentence that explains it from the evidence.`;
 const CALL = { type: 'object', properties: { title: { type: 'string' }, do: { type: 'string' }, why: { type: 'string' }, cites: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 6 } }, required: ['title', 'do', 'why', 'cites'], additionalProperties: false };
 const JOB: Record<Phase, string> = {
-  defend: 'Write 3 calls for the rounds where they attack and you defend.', attack: 'Write 3 or 4 calls for the rounds where you attack and they defend.',
+  defend: 'Write 4 calls for the rounds where they attack and you defend. One of them uses where their first smoke comes from or where they stand in a hit, if the evidence has it, and one says how to take the first fight.',
+  attack: 'Write 4 calls for the rounds where you attack and they defend. One of them uses where fights from their spots go, which is where their crosshair most likely points, or where their first smoke comes from, if the evidence has it.',
   plant: 'Write 2 calls for after the plant: one for when you must retake, one for when you planted.', mirror: 'Write 2 or 3 calls about what they could read in your own habits, and how to break each one. Each call cites the Y habit it is about. You do not know that they have noticed.',
 };
 const lines = (K: Pack, ids: (e: Pack['evidence'][number]) => boolean) => K.evidence.filter(ids).map(e => `${e.id}: ${e.brief}`).join('\n');
@@ -172,17 +174,20 @@ export function savePlan(us: string, them: string, map: string, writer: string, 
   mkdirSync(path.dirname(file), { recursive: true }); writeFileSync(file, JSON.stringify({ data: dataOf(them, map), sorts: [...new Set(K.evidence.map(sortOf))], plan: { ...plan, calls } }));
 }
 /** Evidence that was added after the first plans were saved: those files do not say what their writer had seen. */
+const PLACES = new Set(['aim', 'smokeAtk', 'smokeDef', 'stand', 'play:usedDef', 'play:stillDef']);
 const LATER = new Set(['aim', 'way', 'smokeAtk', 'smokeDef', 'stand', 'play:usedAtk', 'play:usedDef', 'play:stillAtk', 'play:stillDef', 'play:backDef']);
-export function planFor(us: string, them: string, map: string, writer: string): Plan | null {
-  const K = packFor(us, them, map), file = planFile(us, them, map, writer); if (!existsSync(file)) return null;
+export function planFor(us: string, them: string, map: string, writer: string, known?: Pack): Plan | null {
+  const file = planFile(us, them, map, writer); if (!existsSync(file)) return null;
+  const K = known ?? packFor(us, them, map);
   const { data, plan, sorts } = JSON.parse(readFileSync(file, 'utf8')) as { data: string; plan: Plan; sorts?: string[] };
   if (data !== dataOf(them, map)) return null;
   const ids = new Map(K.evidence.map(e => [nameOf(e), e.id])); plan.calls = plan.calls.map(c => ({ ...c, cites: c.cites.map(n => ids.get(n) ?? n) }));   // evidence that is gone keeps its name, and the checker drops the call
   // Checked again on every read: the rules may be stricter than when it was written. A phase left empty gets its built-in calls,
-  // and so does evidence its writer had never seen.
+  // and so does evidence its writer had never seen, or crosshairs, smokes and places in a hit that it left out.
   const plain = plainPlan(K).calls.map(c => ({ ...c, plain: true })), calls: Call[] = [];
-  const unseen = (id: string) => { const k = sortOf(K.evidence.find(e => e.id === id)!); return sorts ? !sorts.includes(k) : LATER.has(k); };
-  for (const p of Object.keys(PHASES) as Phase[]) { const kept = plan.calls.filter(c => c.phase === p && !problems(K, c).length); calls.push(...(kept.length ? [...kept, ...plain.filter(c => c.phase === p && c.cites.some(unseen)).map(c => ({ ...c, added: true }))] : plain.filter(c => c.phase === p))); }
+  const kind = (id: string) => sortOf(K.evidence.find(e => e.id === id)!), unseen = (id: string) => (sorts ? !sorts.includes(kind(id)) : LATER.has(kind(id)));
+  const spare = (c: Call, kept: Call[]) => { const l = c.cites.filter(id => PLACES.has(kind(id))); return l.length > 0 && !l.some(id => kept.some(k => k.cites.includes(id))); };
+  for (const p of Object.keys(PHASES) as Phase[]) { const kept = plan.calls.filter(c => c.phase === p && !problems(K, c).length); calls.push(...(kept.length ? [...kept, ...plain.filter(c => c.phase === p && (c.cites.some(unseen) || spare(c, kept))).map(c => (c.cites.some(unseen) ? { ...c, added: true } : c))] : plain.filter(c => c.phase === p))); }
   return calls.some(c => !c.plain) ? { ...plan, calls, idea: ideaFor(K, plan.idea, calls.filter(c => !c.added)) } : null;
 }
 async function handle(req: IncomingMessage, res: ServerResponse) {
@@ -193,7 +198,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   const { us, them, map, writer, question, fresh, peek } = JSON.parse(body), K = packFor(us, them, map);
   const ws = peek ? [] : await writers(), w = ws.find(x => x.id === writer) ?? ws[0]; if (!w && !peek) return json({ error: 'No writer: start Ollama with a model, or sign in to Claude.' }, 503);
   if (question) return json(await answer(w!, K, String(question)));
-  const kept = fresh ? null : peek ? ['claude', 'gpu', 'local'].map(id => planFor(us, them, map, id)).find(p => p) ?? null : planFor(us, them, map, w!.id);
+  const kept = fresh ? null : peek ? ['claude', 'gpu', 'local'].map(id => planFor(us, them, map, id, K)).find(p => p) ?? null : planFor(us, them, map, w!.id, K);
   res.setHeader('content-type', 'application/x-ndjson'); const tell = (e: object) => res.write(`${JSON.stringify(e)}\n`);
   if (kept) tell({ plan: kept });
   if (kept || peek) return res.end();

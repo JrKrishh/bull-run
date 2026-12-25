@@ -128,7 +128,7 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
   // Where a crosshair will be: from their set-up spot, the way fights usually go for anybody standing there. Their own past did not say it better.
   for (const h of own.filter(h => h.kind === 'start')) {
     const l = F.lines?.[them.map]?.def[h.out]; if (!l || l.p < 0.3) continue; const [a, , b] = l.m, way = l.to === h.out ? `stay inside ${h.out}` : `go toward ${l.to}`;
-    add('them', 'attack', `aim:${h.who}`, `${h.who} sets up at ${h.out}: fights from there most often ${way}.`, `${h.who} sets up at ${h.out}: ${pc(l.p)} of all fights from there ${way}, mostly from ${a} to ${b} m.`, `${h.who} aims ${l.to}`, { side: 'def', p: l.p, spot: { x: l.x, y: l.y, name: h.out }, line: { x: l.x, y: l.y, tx: l.tx, ty: l.ty } });
+    add('them', 'attack', `aim:${h.who}`, `${h.who} sets up at ${h.out}: fights from there most often ${way}${l.to === h.out ? '' : `, so they stand at ${h.out} and most likely watch ${l.to}`}.`, `${h.who} sets up at ${h.out}: ${pc(l.p)} of all fights from there ${way}, mostly from ${a} to ${b} m.`, `${h.who} aims ${l.to}`, { side: 'def', p: l.p, spot: { x: l.x, y: l.y, name: h.out }, line: { x: l.x, y: l.y, tx: l.tx, ty: l.ty } });
   }
   const ways = (them.ways ?? []).map(w => ({ w, q: WAYS[w.id], far: Math.abs(w.value - w.usual) / WAYS[w.id].step })).sort((a, b) => b.far - a.far), room = { atk: 4, def: 4 };
   for (const { w, q, far } of ways) {
@@ -217,7 +217,7 @@ export function plainPlan(K: Pack): Plan {
   if (works('empty')) put('attack', 'Count defenders, then pick the site', `Do not call the site before the round.${starts.length ? ` Check first for ${starts.map(s => `${s.key.split(':')[1]} at ${s.spot!.name}`).join(', ')}.` : ''} Hit where fewer of them are close.`,
     `Every defender fewer near the site helped.${play('weak')?.group === 'out' ? ' Picking the site a team lost most often before did not hold up.' : ''}`, works('empty'), ...starts, play('weak')?.group === 'out' ? play('weak') : undefined);
   const aims = all('aim:').slice(0, 3), smokeD = all('smokeDef:')[0];
-  if (aims.length) put('attack', 'Stay out of their crosshairs', `${same(aims, e => e.spot!.name).map(l => { const to = l[0].text.match(/go toward (.+?), mostly/)?.[1]; return `${and(l.map(e => e.key.slice(4)))} at ${l[0].spot!.name}: the crosshair is most likely ${to ? `toward ${to}` : `on ${l[0].spot!.name} itself`}.`; }).join(' ')} Send an ability there before you show.`,
+  if (aims.length) put('attack', 'Stay out of their crosshairs', `${same(aims, e => e.spot!.name).map(l => { const to = l[0].text.match(/go toward (.+?), mostly/)?.[1]; return `${and(l.map(e => e.key.slice(4)))} at ${l[0].spot!.name}: the crosshair is most likely ${to ? `toward ${to}` : `on ${l[0].spot!.name} itself`}.`; }).join(' ')} Send an ability at the place where they stand${aims.some(e => /most likely watch/.test(e.brief)) ? ', not where they look,' : ''} before you show.`,
     `Fights from these spots most often go that way, whoever holds them.${play('usedAtk')?.group === 'leans' ? ' An ability just before won more of the fights, though not provably more rounds.' : ''}`, ...aims, play('usedAtk')?.group === 'leans' ? play('usedAtk') : undefined);
   if (smokeD) put('attack', `Find ${smokeD.key.split(':')[1]} by the first smoke`, `When their first smoke goes up, look for ${smokeD.key.split(':')[1]} at ${smokeD.spot!.name}.`, 'It has come from there often enough to plan for.', smokeD, by(`way:${smokeD.key.split(':')[1]}:smokeDef`));
   const w = all('ways:', 'works');
@@ -295,6 +295,9 @@ export function problems(K: Pack, c: Pick<Call, 'title' | 'do' | 'why' | 'cites'
   // One of their players and a place in the same sentence: a single line of evidence has to say so.
   const own = K.evidence.find(e => e.group === 'you' && e.key === 'roster')?.text ?? '';
   for (const part of `${c.title}. ${c.do} ${c.why}`.split(/[.!?;,](?:\s|$)/)) for (const n of K.names) if (has(part, n) && !has(own, n)) for (const p of K.places) if (has(part, p) && !cited.some(e => e && has(e.text, n) && has(e.text, p))) bad.push(`puts ${n} and ${p} together, which no cited evidence does`);
+  // An ability against a crosshair goes to where they stand. The place they watch is where your own players come from.
+  for (const e of cited) { const to = e?.key.startsWith('aim:') && e.brief.match(/most likely watch (.+)\.$/)?.[1], at = e?.spot?.name; if (!to || !at) continue;
+    for (const part of `${c.title}. ${c.do}`.split(/[.!?;](?:\s|$)/)) if (has(part, to) && !has(part, at) && !new RegExp(`\\bfrom ${esc(to)}`).test(part) && /\b(?:abilit(?:y|ies)|utility|flash(?:es)?|blind(?:s|ing)?|grenades?|molly)\b/i.test(part)) bad.push(`sends an ability to ${to}, which is where they look: they stand at ${at}, so it has to go to ${at}`); }
   // A reason that talks about the opponent has to rest on something they do.
   if ((/\b(?:they|their)\b/i.test(c.why) || has(c.why, K.them) || has(c.why, short(K))) && !cited.some(e => e && (e.group === 'them' || e.group === 'you') && e.key !== 'roster')) bad.push('explains itself with a claim about the opponent but cites no habit of theirs');
   // Your own setup told as theirs: the sentence is about them, and only a habit of yours knows the place.

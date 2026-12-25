@@ -98,6 +98,8 @@ describe('the game plan', () => {
     expect(N.evidence.find(e => e.key === 'way:Zed:aloneDef')!.text).toMatch(/75%.*60%/);
     expect(has('Stay out of their crosshairs')!.do).toMatch(/Zed at Mid Link: the crosshair is most likely toward A Main/); expect(has('Find Zed by the first smoke')).toBeTruthy(); expect(has('Know where they stand in a hit')).toBeTruthy(); expect(has('Make them walk into you')).toBeTruthy();
     for (const c of P.calls) expect(problems(N, c)).toEqual([]);
+    const at = (act: string) => problems(N, { title: 'Break their crosshair', do: act, why: 'It is a sensible default.', cites: [N.evidence.find(e => e.key === 'aim:Zed')!.id] });
+    expect(at('Send an ability toward A Main before you show.')[0]).toMatch(/they stand at Mid Link/); expect(at('Send an ability at Mid Link before you show in A Main.')).toEqual([]);
   });
   it('does not take a player called rushia for advice to rush', () => expect(problems({ ...K, names: [...K.names, 'rushia'], evidence: K.evidence.map(e => ({ ...e, text: `${e.text} rushia` })) }, call({ do: 'Save utility for rushia.' }))).toEqual([]));
   it('gives the AI no numbers for habits', () => expect(K.evidence.filter(e => e.group === 'them').every(e => !/\d/.test(e.brief))).toBe(true));
