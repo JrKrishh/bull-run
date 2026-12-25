@@ -55,7 +55,7 @@ Claude and the GPU job get the evidence list only (habit sentences and player na
 
 **Short on time?** `npm run prep:quick` reads only the four events Cloud9 played in (115 of 857 series, about 4 min on 8 cores). Everything works, with fewer teams and a less experienced model. `npm run prep` later continues from there.
 
-**The trained model** behind "Call the match" is optional too: `npm run train` after `npm run prep`. It needs Python with PyTorch and a graphics card with 4 GB, takes one to two hours, and trains only on this machine: the data and the weights never leave it. Without it the app calls the match by search alone.
+**The trained model** behind "Call the match" is optional too: `npm run train` after `npm run prep`. It needs Python with PyTorch and a graphics card with 4 GB, takes about two hours, and trains only on this machine: the data and the weights never leave it. Without it the app calls the match by search alone.
 
 Set `STL_DATA_DIR` if the data lives elsewhere. `npm run prep` also downloads the community callout table (place names and minimap orientation) from valorant-api.com once.
 
@@ -246,7 +246,7 @@ Tried and dropped: walking distance around walls instead of straight lines (no b
 
 "Call the match" plays back a real match and speaks first. Two things decide together what it says.
 
-**A trained model** (`src/net.ts`, `prep/net.py`), a small transformer with 324,145 weights. It reads the ten players (where they were last seen, from where, agent, gun, worth of their gear, damage taken and dealt, the spike), the latest abilities and kills, the state of the round and which sites this team hit before, and gives a chance to every place on the map for every player, to each site, and to a hit within ten seconds. It was trained on a laptop, one block of matches after the other: whatever it says about a match comes from a version that saw only earlier ones. PyTorch trains it, plain TypeScript runs it, and a test holds the two against each other.
+**A trained model** (`src/net.ts`, `prep/net.py`), a small transformer with 1,012,625 weights. It reads the ten players (where they were last seen, from where, agent, gun, worth of their gear, damage taken and dealt, the spike), the latest abilities and kills, the state of the round and which sites this team hit before, and gives a chance to every place on the map for every player, to each site, and to a hit within ten seconds. It was trained on a laptop, one block of matches after the other: whatever it says about a match comes from a version that saw only earlier ones. PyTorch trains it, plain TypeScript runs it, and a test holds the two against each other. Three sizes were tried on the 40–70% stretch: this one beat a model a third as big, and one three times as big began to learn its matches by heart.
 
 **A search through earlier matches.** `src/ahead.ts` takes where everybody was last seen, finds the earlier moments on that map in which a player stood there, came from there and had teammates and opponents in similar places, and looks at where those players were ten seconds later. The site comes from whole rounds that looked like this one, minus a little for each defender standing close to it.
 
@@ -258,21 +258,21 @@ Latest 30% of matches, which neither the training nor any setting had seen (`nod
 
 | Which site they hit, called | Calls | Right | It said | Search alone | Their usual site | Nearest site |
 |---|---|---|---|---|---|---|
-| In the first 10 s | 477 | **66%** | 70% | 66% | 49% | 54% |
-| 10 to 30 s in | 752 | **72%** | 76% | 72% | 48% | 62% |
-| 30 to 50 s in | 400 | **81%** | 78% | 75% | 47% | 64% |
-| Later | 202 | **87%** | 87% | 83% | 50% | 77% |
+| In the first 10 s | 477 | **66%** | 72% | 66% | 49% | 54% |
+| 10 to 30 s in | 752 | **74%** | 78% | 72% | 48% | 62% |
+| 30 to 50 s in | 400 | **81%** | 81% | 75% | 47% | 64% |
+| Later | 202 | **88%** | 89% | 83% | 50% | 77% |
 
 | Where a player is ten seconds later (17,887 calls) | Right | Search alone | Simplest guess |
 |---|---|---|---|
-| First place named | **48%** (it said 48%) | 43% | 36% they stay where they are |
-| One of the three places named | **82%** | 77% | 65% the three nearest places |
-| Calls drawn as sure ones | **66%** of 5,364 (it said 67%) | 69% of 2,409 | |
-| After the plant, first place named (2,612 calls) | **52%** (it said 52%) | not called | 39% they stay where they are |
+| First place named | **49%** (it said 50%) | 43% | 36% they stay where they are |
+| One of the three places named | **83%** | 77% | 65% the three nearest places |
+| Calls drawn as sure ones | **66%** of 6,091 (it said 67%) | 69% of 2,409 | |
+| After the plant, first place named (2,612 calls) | **52%** (it said 54%) | not called | 39% they stay where they are |
 
-"They hit a site in the next ten seconds": said 2%, came 1%; said 26%, came 25%; said 74%, came 77%. Where a defender sets up is the model in the next section: one of its three places is right 62% of the time, the usual three 47%.
+"They hit a site in the next ten seconds": said 2%, came 1%; said 26%, came 26%; said 76%, came 74%. Where a defender sets up is the model in the next section: one of its three places is right 62% of the time, the usual three 47%.
 
-For the site, the model adds something only from about 30 seconds on; before that the search alone is as good. (It was trained before we repaired 62 matches that our reader had lost; the check is on the repaired data.)
+For the site, the model adds most from about 30 seconds on; before that it is hardly better than the search alone, and it promises 4 to 6 points too much.
 
 So the site is worth listening to, and a single player's next step is a lean, not a promise. A call is only made when somebody has just been seen, because the feed can go quiet for ten seconds; a call nobody can check is not scored. Tried and dropped: earlier rounds of the same match, the team's own rounds counting more, who carries the spike, and utility. None made the search better.
 

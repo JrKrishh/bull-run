@@ -76,10 +76,11 @@ function mix(games: GameRef[], callouts: Map<string, Callout[]>, all: Map<string
   tryAll('reach', [4, 6, 8, 10, 13], calls, 'close', true); tryAll('site', [0, 0.25, 0.4, 0.5, 0.6, 0.75, 1], site, 'loss'); tryAll('soon', [0, 0.1, 0.2, 0.3, 0.5, 1], site, 'brier'); console.log(MIX);
 }
 
-/** On its own, from the position files already built: node prep/ahead.ts. --search: the search without the model, only printed; --mix: fit MIX. */
+/** On its own, from the position files already built: node prep/ahead.ts. --search: the search without the model, only printed; --mix: fit MIX; net=<folder>: other models than the app's, only printed. */
 if (import.meta.main) {
-  const out = path.resolve('local-data'), t0 = Date.now(), all = loadMomentFiles(out), games = listGames(out), callouts = loadCallouts(out);
-  if (process.argv.includes('--mix')) mix(games, callouts, all, netsIn(path.join(out, 'net')));
+  const out = path.resolve('local-data'), t0 = Date.now(), all = loadMomentFiles(out), games = listGames(out), callouts = loadCallouts(out), other = process.argv.find(a => a.startsWith('net='))?.slice(4), nets = netsIn(other ?? path.join(out, 'net'));
+  if (process.argv.includes('--mix')) mix(games, callouts, all, nets);
   else if (process.argv.includes('--search')) console.log(JSON.stringify(checkAhead(games, callouts, all, () => null), null, 1));
+  else if (other) console.log(JSON.stringify(checkAhead(games, callouts, all, nets), null, 1));
   else { writeAhead(out, games, callouts, all); console.log(readFileSync(path.join(out, 'ahead.json'), 'utf8')); } console.log(((Date.now() - t0) / 1000).toFixed(0) + ' s');
 }

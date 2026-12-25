@@ -1,8 +1,8 @@
 """Trains the model behind "Call the match" on local-data/train (made by prep/train.ts).
 
-  python prep/net.py tune    train on the first 40% of the matches, look at 40-70% (choose settings here: d=96 layers=3 drop=0.1 lr=0.001 epochs=8)
+  python prep/net.py tune    train on the first 40% of the matches, look at 40-70% (choose settings here: d=160 layers=4 drop=0.1 lr=0.001 epochs=8)
   python prep/net.py walk    one model per tenth of the matches, each trained on the matches before it only, going on from the one before; writes
-                             local-data/net/ for the app. from=3 goes on with the fourth after a stop
+                             local-data/net/ for the app. from=3 goes on with the fourth after a stop, out= writes somewhere else to compare first
 
 Needs PyTorch, a small graphics card is enough. Nothing leaves this machine."""
 import json, math, sys, time
@@ -29,7 +29,7 @@ class Block(nn.Module):
 
 class Net(nn.Module):
     """Ten players, the latest abilities and kills, and the round itself look at each other; each player then says where they will be."""
-    def __init__(s, d=96, h=4, layers=3, drop=0.1, mix=5):
+    def __init__(s, d=160, h=4, layers=4, drop=0.1, mix=5):
         super().__init__(); s.cfg = dict(d=d, h=h, layers=layers, drop=drop, mix=mix); s.mix = mix
         s.agent = nn.Embedding(META['agents'] + 1, d); s.gun = nn.Embedding(META['guns'] + 1, d); s.zone = nn.Embedding(Z + 1, d); s.map = nn.Embedding(len(MAPS), d); s.slot = nn.Embedding(5, d); s.at = nn.Embedding(4, d); s.kind = nn.Embedding(6, d)  # kind: attacker, defender, their ability, our ability, their death, our death
         s.p = nn.Linear(21 + 28, d); s.e = nn.Linear(4 + 28, d); s.g = nn.Linear(G - 2 + 28, d); s.blocks = nn.ModuleList(Block(d, h, drop) for _ in range(layers)); s.norm = nn.LayerNorm(d)
@@ -109,7 +109,7 @@ if __name__ == '__main__':
         cfg = {k: (float if k == 'drop' else int)(opts[k]) for k in ('d', 'h', 'layers', 'drop', 'mix') if k in opts}; net = Net(**cfg).to(DEV); print(sum(p.numel() for p in net.parameters()), 'weights', opts, flush=True)
         ema = fit(net, data, data.rows(0, 0.4), int(opts.get('epochs', 8)), float(opts.get('lr', 1e-3)), val=data.rows(0.4, 0.7), wd=float(opts.get('wd', 0.05))); torch.save({'cfg': ema.cfg, 'state': ema.state_dict()}, DIR / f"tune-{opts.get('name', 'a')}.pt")
     if how == 'walk':
-        cuts = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]; out = Path('local-data/net'); out.mkdir(exist_ok=True); start = int(opts.get('from', 0)); blocks = json.loads((out / 'blocks.json').read_text())[:start] if start else []; net = Net().to(DEV)
+        cuts = [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]; out = Path(opts.get('out', 'local-data/net')); out.mkdir(exist_ok=True); start = int(opts.get('from', 0)); blocks = json.loads((out / 'blocks.json').read_text())[:start] if start else []; net = Net().to(DEV)
         if start: net.load_state_dict(torch.load(DIR / f'walk-{start - 1}.pt', map_location=DEV)['state'])
         for k, cut in list(enumerate(cuts))[start:]:
             net = fit(net, data, data.rows(0, cut), 2 if k else 8, 5e-4 if k else 1e-3); torch.save({'cfg': net.cfg, 'state': net.state_dict()}, DIR / f'walk-{k}.pt'); pack(net, out / f'{k}'); new = data.i[data.rows(cut, 1.01)]
