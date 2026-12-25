@@ -10,7 +10,7 @@ Pick your team, the opponent and the map. You get a plan in four parts: when the
 4. **An AI that explains it.** A language model gives jobs to your players and says why. A strong model writes the calls itself from the evidence: Claude, if you are signed in to its command line, or an open 27-billion-parameter model on a rented Hugging Face GPU. A small local model through Ollama (free) gets a narrower job: it takes the calls the evidence engine has already worked out, hands out the jobs and explains them.
 5. **A fact checker that does not trust the AI.** Every call must cite its evidence. Code then checks each number, player, agent and place against that evidence, refuses thrown-out advice, and refuses claims about the opponent that cite no habit of theirs. A refused call gets one rewrite, then it is thrown away and the built-in call stands. The screen says how many passed.
 6. **One click to the proof.** Each call is drawn on the map, and "Watch 12 rounds" replays the real rounds behind it on a 3D map built only from where pros have stood (no Riot artwork). Players run, shoot and fall as they did in the round, with a faint trail behind them; turn the map, zoom in, or click a player to follow them. The flat map is one click away.
-7. **Brief the team.** One button turns the plan into a briefing on the whole screen. Call by call, the map flies to the place, the call is written large, and a real round behind it plays with the player it is about ringed in white; a call about what works shows a round your own team lost without it. It runs by itself in about four minutes, or by the arrow keys. Three in four calls have such a round; the rest are general advice and show the map only. We checked all 1,411 clips of the 169 saved plans against their sentences: in 1,406 the kill, the plant, the smoke or the spot it speaks of is inside the seconds that play. The other five show a player holding the Operator without a fight.
+7. **Brief the team.** One button turns the plan into a briefing on the whole screen. Call by call, the map flies to the place, the call is written large, and a real round behind it plays with the player it is about ringed in white; a call about what works shows a round your own team lost without it. It runs by itself in about four minutes, or by the arrow keys. Three in four calls have such a round; the rest are general advice and show the map only. We checked all 1,410 clips of the 169 saved plans against their sentences: in 1,405 the kill, the plant, the smoke or the spot it speaks of is inside the seconds that play. The other five show a player holding the Operator without a fight.
 8. **Your own rounds.** The same plays, held against your team's last games on the map: how often you did each one, how often every team does, and the rounds you lost without it, ready to watch.
 9. **A timeout card.** Tick what the opponent did in each full-buy round, and it says what today changes in the plan and what it does not. It prints as one page with the calls, because players may not use devices in a match and coaches may read from paper. Or replay any of their real matches round by round and watch the card change its mind.
 10. **Where are they?** Put down the opponents you can see, set the clock, and the app finds the earlier rounds that looked like that: where the others were, which site was hit and how soon, and the rounds themselves to watch. Any round you are watching can be stopped and searched the same way, and a real moment can show where everybody really was.
@@ -21,6 +21,10 @@ Pick your team, the opponent and the map. You get a plan in four parts: when the
 No model installed? The plan still works: the same evidence written out in plain words, and questions find the evidence without AI.
 
 **Players** shows both teams on one map, five at once or one by one: where they set up, where their crosshair points and how far, which areas they peek, where they stand for each smoke and when it goes up, their way into each site, and where they hold as a site is hit and after the plant. Every spot is numbered on the map and opens its real rounds. "Movement and guns" has the rest: where they go next, where they die, how they do with each gun, and the team's strategies. **Practice** turns the opponent's rounds into drills for players who want to learn the reads, with spaced repetition, a model to beat, a before-and-after test and a coach board.
+
+**Playbook** opens with their **set plays**: two or more abilities that a team throws together, from the same spots at the same time, in the opening of round after round. Each play is drawn step by step on the map, with a clock you can run and where their five stood in the rounds it was used. Beside it: how often, how often other teams do the same, what to expect next match, how often the rest followed once the first two were out, where it went, which agents it needs, and the real rounds. Look at your own team there too: that is what the opponent can prepare for.
+
+The other tabs of the Playbook answer "where does their sentinel put the traps, and who has the Operator?" They cover 61 abilities in five groups (traps, recon, smokes, stall, flashes) and the Operator, for both teams. Filter by side, buy, player, agents, patch, last games and time in the round. Each spot shows how often it was used, how often other teams with that agent use it, what to expect next match, and the rounds to watch. The Operator page has who carries it, on which buys, where they fight first, and when.
 
 Built for the Cloud9 x JetBrains "Sky's The Limit" 2026 hackathon, Category 1 (VALORANT / Game Changers scouting).
 
@@ -79,10 +83,10 @@ Scouting reports say "A in 9 of 11 rounds, 82%". We checked what happens next: e
 
 | Habits shown as 70% or more | Said | Next match |
 |---|---|---|
-| Plain count, as scouting reports print it | 82% | **66%** |
-| Read the Round's forecast | 80% | **80%** |
+| Plain count, as scouting reports print it | 82% | **67%** |
+| Read the Round's forecast | 80% | **81%** |
 
-The forecast counts recent matches more, treats rounds of one match as partly the same evidence, and pulls small samples toward what every team does there. How strongly was chosen per kind of habit on the 40–70% stretch. The plain count is worst for "which site on this buy" (says 80%, comes true 54%) and "where this player stands as they hit" (80%, 55%), and best for "which site after this utility" (86%, 80%).
+The forecast counts recent matches more, treats rounds of one match as partly the same evidence, and pulls small samples toward what every team does there. How strongly was chosen per kind of habit on the 40–70% stretch. The plain count is worst for "which site on this buy" (says 79%, comes true 55%) and "where this player stands as they hit" (80%, 55%), and best for "which site after this utility" (86%, 80%).
 
 ## Advice, measured before it is given
 
@@ -90,35 +94,35 @@ The forecast counts recent matches more, treats rounds of one match as partly th
 
 | Holds in both | Earlier | Later |
 |---|---|---|
-| Come at the site from more than one side (each 90° between first and last angle) | +3.8 | +3.7 |
-| Keep space between teammates on the site (each 5 m) | +3.9 | +2.9 |
-| Hit when fewer defenders are close (each one fewer within 35 m) | +3.9 | +3.2 |
-| Have one more defender close when they arrive | +3.6 | +2.9 |
+| Come at the site from more than one side (each 90° between first and last angle) | +3.9 | +3.3 |
+| Keep space between teammates on the site (each 5 m) | +3.9 | +3.0 |
+| Hit when fewer defenders are close (each one fewer within 35 m) | +3.7 | +3.1 |
+| Have one more defender close when they arrive | +3.5 | +2.8 |
 | Save utility for the moment they arrive (each ability) | +2.4 | +1.5 |
-| Start the retake inside 20 s | +10.4 | +7.9 |
-| Have one more defender close at the plant | +2.3 | +1.6 |
-| Defending, use an ability on them just before the first fight | +1.7 | +2.4 |
+| Start the retake inside 20 s | +10.4 | +7.3 |
+| Have one more defender close at the plant | +2.3 | +1.4 |
+| Defending, use an ability on them just before the first fight | +1.9 | +2.5 |
 | Defending, stand still and let them walk into the first fight | +1.7 | +2.9 |
 
-A teammate within 10 m of the first fight makes a trade far more likely (+21 points earlier, +19 to +23 later), but we could not show that it wins more rounds (attacking +1.6 ±1.1 and +2.0 ±1.7, defending +0.1 and +0.4). So it is listed as "not proven", next to playing the planted spike from distance and holding from different spots. An ability just before the first fight on attack is the same: more fights won (+2.6, +1.3), no proof of more rounds (+0.7, 0).
+A teammate within 10 m of the first fight makes a trade far more likely (+21 points earlier, +20 to +23 later), but we could not show that it wins more rounds (attacking +1.6 ±1.1 and +2.0 ±1.7, defending +0.1 and +0.4). So it is listed as "not proven", next to playing the planted spike from distance and holding from different spots. An ability just before the first fight on attack is the same: more fights won (+2.6, +1.3), no proof of more rounds (+0.7, 0).
 
 | Thrown out or not proven | Earlier | Later |
 |---|---|---|
-| Hit the site they lost most often before | −3.3 | +5.1 |
-| Hit before 0:30 | +2.8 | −5.0 |
-| Show another site first | +0.2 | −0.1 |
-| Split into two groups | +0.5 | +0.7 |
-| Hit away from their Operator | −2.3 | +2.4 |
-| Move people early to the site you expect | +0.1 | +0.5 |
-| Use utility toward the site early on defence | +0.3 | +0.4 |
-| Attacking, stand still for the first fight | −0.3 | +2.9 |
-| Fight from a new spot after you showed one | +0.9 | −2.3 |
+| Hit the site they lost most often before | −3.4 | +4.6 |
+| Hit before 0:30 | +2.8 | −4.8 |
+| Show another site first | +0.1 | −0.3 |
+| Split into two groups | +0.3 | +0.7 |
+| Hit away from their Operator | −1.7 | +2.0 |
+| Move people early to the site you expect | −0.1 | +1.1 |
+| Use utility toward the site early on defence | +0.2 | +0.4 |
+| Attacking, stand still for the first fight | −0.1 | +3.0 |
+| Fight from a new spot after you showed one | +1.2 | −2.5 |
 
-**Does following the plan go with winning?** The plays and weights were taken from the early matches only, then every later round was scored by how closely it followed them. The third that followed most, against the third that followed least, inside the same match with the same players alive: **+7.1 ±2.0 points attacking a site, +8.0 ±1.8 defending a hit, +5.8 ±1.5 retaking.**
+**Does following the plan go with winning?** The plays and weights were taken from the early matches only, then every later round was scored by how closely it followed them. The third that followed most, against the third that followed least, inside the same match with the same players alive: **+6.7 ±2.0 points attacking a site, +7.4 ±1.7 defending a hit, +5.1 ±1.5 retaking.**
 
-**The same plays as yes-or-no rules**, for looking back at your own rounds (`rules` and `review` in `prep/plays.ts`). The first seven plays all held in both periods: at most two defenders within 35 m of the site (+6.6, +5.7), two defenders close when they arrive (+6.8, +6.1), the retake inside 20 s (+10.4, +7.9), 5 m between teammates on the site (+4.5, +5.1), more than 60° between the attackers (+3.8, +5.1), utility as they arrive (+4.7, +3.8), somebody within 30 m of the plant (+5.6, +5.0). A team is only told it does less than others when its rounds are enough to say so. This is a look back, not a forecast: teams drift back to the usual.
+**The same plays as yes-or-no rules**, for looking back at your own rounds (`rules` and `review` in `prep/plays.ts`). The first seven plays all held in both periods: at most two defenders within 35 m of the site (+6.4, +5.4), two defenders close when they arrive (+6.7, +5.8), the retake inside 20 s (+10.4, +7.3), 5 m between teammates on the site (+4.6, +5.0), more than 60° between the attackers (+3.9, +4.8), utility as they arrive (+4.7, +4.0), somebody within 30 m of the plant (+5.7, +4.4). A team is only told it does less than others when its rounds are enough to say so. This is a look back, not a forecast: teams drift back to the usual.
 
-**Not every scouting line survives.** "They leave B thin late" is a classic. We counted defenders near each site for every ten seconds, and picked the thinnest site and time from the opponent's own past rounds. In their next match 1.88 defenders were there. Picking from what every team does on the map gave 1.90, and any site and time 2.09 (newest 30% of matches, 493 cases, `node prep/thin.ts`). So the app never names a weak site or time of an opponent.
+**Not every scouting line survives.** "They leave B thin late" is a classic. We counted defenders near each site for every ten seconds, and picked the thinnest site and time from the opponent's own past rounds. In their next match 1.89 defenders were there. Picking from what every team does on the map gave 1.90, and any site and time 2.09 (newest 30% of matches, 515 cases, `node prep/thin.ts`). So the app never names a weak site or time of an opponent.
 
 These things go together with winning. That is not proof that they cause it. And this tests the advice, not the AI's wording: no team has played a match with a plan from this tool.
 
@@ -134,7 +138,38 @@ We first counted how many of our own 169 Cloud9 plans said anything about the op
 | Is far away as the others hit | 7% | 18% | **20%** |
 | Has the Operator | 5% | 25% | **26%** |
 
-Teams that use more early utility, have fewer Operators, fight earlier, stay closer together or bring everybody to the hit kept doing so too. Not everything did: teams that had been slow to hit were not slow in their next matches, so the app no longer calls anybody patient. Buying after a lost pistol round and saving after a plant had too few rounds to say. Now all 169 plans name at least one thing that sets the opponent apart, and 154 name four.
+Teams that use more early utility, have fewer Operators, fight earlier or stay closer together kept doing so too. Not everything did: teams that had been slow to hit were not slow in their next matches, and teams that had brought everybody to the hit mostly went back to the usual, so the app says neither. Buying after a lost pistol round and saving after a plant had too few rounds to say. Now all 169 plans name at least one thing that sets the opponent apart, and 153 name four.
+
+## Set plays come back, reactions do not
+
+`prep/playbook.ts` finds every team's set plays in its earlier matches on a map, then looks for them in its next match there (2,490 plays, 22,449 gun rounds, last 30% of matches; the rules were set on the 40–70% stretch).
+
+| Set plays in the next match | Said | Came | For comparison |
+|---|---|---|---|
+| Rounds with a play the team had shown before | 11.6% | **12.0%** | other teams 5.4% |
+| Plays seen at least once more in that match | | **44%** | other teams 29% |
+| With its first two abilities out, more of the play followed | | **55%** | 23% without them |
+| Rounds after a play had been shown in the same match | 16.6% | **23.7%** | before it was shown: said 9.5%, came 7.0% |
+| On attack: the site the play went to most | | **53%** | the team's usual site 44% |
+
+So a play is worth preparing for and worth calling out at the second ability, and once you have seen it today it is likelier still. It is only a hint at the site. Against the same team's other full buys in the same match it wins no more on attack (−4.6 ±4.8 points, then +0.2 ±4.4); on defense it may (+5.4 ±4.5, then +3.7 ±4.1), which is not proven, so the app does not say it. What a team throws for the hit itself hardly ever comes back as a set.
+
+**How a team reacts is not a habit you can plan on.** Tested on the 40–70% stretch and left out: how early defenders rotate, how many come within 8 seconds of the hit, whether they move when two abilities go to the other site, how fast they retake, how far attackers stand off the site after the plant. A team's own past was no better than the usual of the map (correlation with its next match 0.07 or less). Where a team plants and where a player stands after the plant follow the map too: the usual spot was right more often than their own.
+
+## Utility spots last, Operator timing does not
+
+`prep/utility.ts` finds each team's spots in its earlier matches on a map, then looks at its next match there (last 30% of matches, every fourth team and side).
+
+| Said about a team | Said | Next match |
+|---|---|---|
+| Ability in the same spot, plain count of 60% or more | 82% | **72%** |
+| Ability in the same spot, our forecast of 60% or more | 80% | **79%** |
+| Spots used clearly more than by other teams (others: 19%) | 40% | **47%** |
+| Share of full buys with an Operator, distance from other teams | 15 points | **20 points** |
+| When their Operator takes its first fight, distance from other teams | 16 points | **1 point** |
+| How often it fights more than 25 m from a site, distance from other teams | 17 points | **2 points** |
+
+So the app says "80% of their Operator fights come in the first 20 seconds" as something that happened, puts the usual next to it, and tells you not to plan on it. Who carries it does last: the player expected to have it had it in 82% of the Operator rounds (we said 66%, so the number on screen is on the careful side).
 
 ## Holds, crosshairs, peeks, smokes and entries
 
@@ -147,17 +182,17 @@ Teams that use more early utility, have fewer Operators, fight earlier, stay clo
 | Where they stand as their team hits a site | Their way into a site |
 | | Where they hold when a site is hit, and after a plant |
 
-For crosshairs the plan therefore uses everybody's fights from that spot. Over 17,425 later fights it said the most likely direction would come 43% of the time, and it came 43%.
+For crosshairs the plan therefore uses everybody's fights from that spot. Over 18,258 later fights it said the most likely direction would come 43% of the time, and it came 43%.
 
 How a player fights does carry over. Gaps to others on the same agent, later matches:
 
 | | Said | Came |
 |---|---|---|
 | Fights with nobody within 12 m, attacking | +12 points | **+15** |
-| Same, less than others | −10 | **−11** |
+| Same, less than others | −10 | **−10** |
 | Sends an ability in just before the fight, attacking | +11 | **+12** |
 | Fights from further away, attacking | +1.9 m | **+1.8 m** |
-| First smoke later than others, attacking | +3.1 s | **+4.6 s** |
+| First smoke later than others, attacking | +3.0 s | **+3.9 s** |
 
 No holding spot won more rounds in both periods, on any of the steps, so the app never names a "best spot". Neither did Phantom against Vandal by distance.
 
@@ -170,9 +205,9 @@ A coach gets two 60-second timeouts a map and halftime. Two rulebooks we read ([
 | Seen in two rounds running | Plan alone says | Came again next round |
 |---|---|---|
 | An Operator on defence | 41% | **73%** |
-| An Operator on attack | 23% | **61%** |
+| An Operator on attack | 22% | **62%** |
 | A trap on the same site | 58% | **73%** |
-| A hit on the same site | 46% | 45% |
+| A hit on the same site | 46% | 44% |
 | The same player in their first fight, attacking | 31% | 31% |
 | A fake | 28% | 31% |
 | Somebody staying far away from the hit | 32% | 37% |
@@ -182,14 +217,14 @@ So the rules on the card, chosen on the 40–70% stretch: for traps the plan cou
 
 | The card said | Rounds | Plan | Card | Came |
 |---|---|---|---|---|
-| Now expect a trap there | 1,538 | 35% | 64% | **61%** |
-| Stop expecting a trap there | 983 | 63% | 35% | **37%** |
-| Now expect their Operator on defence | 1,905 | 36% | 68% | **71%** |
-| Stop expecting it | 394 | 55% | 42% | **40%** |
-| Be ready for an Operator on attack | 578 | 17% | 59% | **50%** |
-| Stop expecting it | 37 | 55% | 44% | 49%: too few rounds, so the card may not say it |
+| Now expect a trap there | 1,569 | 35% | 65% | **61%** |
+| Stop expecting a trap there | 1,055 | 63% | 35% | **38%** |
+| Now expect their Operator on defence | 1,972 | 36% | 68% | **70%** |
+| Stop expecting it | 411 | 55% | 42% | **39%** |
+| Be ready for an Operator on attack | 587 | 17% | 58% | **50%** |
+| Stop expecting it | 37 | 55% | 41% | 49%: too few rounds, so the card may not say it |
 
-Two more things we checked. **The pause itself wins nothing we can measure:** the team that lost the last round wins the next one no more often after a timeout (+0.6 ±0.9 points earlier, −0.2 ±1.4 later, 4,777 timeouts found from the clock; the data does not say who called them). **Map win records do not last:** teams that had won 24 points more often on a map than overall won 4 points less often than overall there afterwards (105 cases, ±5), so the app shows no "best maps". Maps that get played are the ones neither team banned, which hides part of any real difference.
+Two more things we checked. **The pause itself wins nothing we can measure:** the team that lost the last round wins the next one no more often after a timeout (+0.7 ±0.9 points earlier, −0.2 ±1.3 later, 4,890 timeouts found from the clock; the data does not say who called them). **Map win records do not last:** teams that had won 24 points more often on a map than overall won 4 points less often than overall there afterwards (105 cases, ±5), so the app shows no "best maps". Maps that get played are the ones neither team banned, which hides part of any real difference.
 
 ## Rounds like this one
 
@@ -199,11 +234,11 @@ Then we hid players and asked it to find them. One to three players nearest to t
 
 | | Usual | "Close by" / nearest site | Search |
 |---|---|---|---|
-| Hidden attackers in the top three places (4,518) | 40% | 50% | **60%** |
-| Site they hit, from the attackers seen (1,549) | 49% | 72% | **75%** |
-| Hidden defenders in the top three places (4,634) | 34% | 21% | 40% |
+| Hidden attackers in the top three places (4,324) | 38% | 48% | **60%** |
+| Site they hit, from the attackers seen (1,472) | 50% | 68% | **74%** |
+| Hidden defenders in the top three places (4,732) | 36% | 19% | 41% |
 
-It promised 56% for the first line and 76% for the second, so its percentages can be read as they are. For defenders it is only a hint, and the app says so; from defenders alone it guessed the site worse than "the nearest one" (61% against 65%), so the app does not show that. An opponent has rarely stood in exactly the same places before, so most rounds it finds are other teams'. Their own count double and are shown first.
+It promised 57% for the first line and 77% for the second, so its percentages can be read as they are. For defenders it is only a hint, and the app says so; from defenders alone it guessed the site worse than "the nearest one" (59% against 66%), so the app does not show that. An opponent has rarely stood in exactly the same places before, so most rounds it finds are other teams'. Their own count double and are shown first.
 
 Tried and dropped: walking distance around walls instead of straight lines (no better), and a team's own earlier pistol rounds as a guide to its next pistol (no better than the map's usual).
 
@@ -223,39 +258,41 @@ Latest 30% of matches, which neither the training nor any setting had seen (`nod
 
 | Which site they hit, called | Calls | Right | It said | Search alone | Their usual site | Nearest site |
 |---|---|---|---|---|---|---|
-| In the first 10 s | 497 | **69%** | 71% | 67% | 48% | 56% |
-| 10 to 30 s in | 771 | **74%** | 75% | 72% | 47% | 64% |
-| 30 to 50 s in | 388 | **82%** | 80% | 78% | 48% | 68% |
-| Later | 246 | **91%** | 87% | 89% | 48% | 82% |
+| In the first 10 s | 477 | **66%** | 70% | 66% | 49% | 54% |
+| 10 to 30 s in | 752 | **72%** | 76% | 72% | 48% | 62% |
+| 30 to 50 s in | 400 | **81%** | 78% | 75% | 47% | 64% |
+| Later | 202 | **87%** | 87% | 83% | 50% | 77% |
 
-| Where a player is ten seconds later (17,714 calls) | Right | Search alone | Simplest guess |
+| Where a player is ten seconds later (17,887 calls) | Right | Search alone | Simplest guess |
 |---|---|---|---|
-| First place named | **47%** (it said 48%) | 43% | 35% they stay where they are |
-| One of the three places named | **81%** | 76% | 64% the three nearest places |
-| Calls drawn as sure ones | **66%** of 5,229 (it said 66%) | 68% of 2,160 | |
-| After the plant, first place named (2,704 calls) | **53%** (it said 52%) | not called | 39% they stay where they are |
+| First place named | **48%** (it said 48%) | 43% | 36% they stay where they are |
+| One of the three places named | **82%** | 77% | 65% the three nearest places |
+| Calls drawn as sure ones | **66%** of 5,364 (it said 67%) | 69% of 2,409 | |
+| After the plant, first place named (2,612 calls) | **52%** (it said 52%) | not called | 39% they stay where they are |
 
-"They hit a site in the next ten seconds": said 2%, came 2%; said 26%, came 26%; said 73%, came 72%. Where a defender sets up is the model in the next section: one of its three places is right 62% of the time, the usual three 47%.
+"They hit a site in the next ten seconds": said 2%, came 1%; said 26%, came 25%; said 74%, came 77%. Where a defender sets up is the model in the next section: one of its three places is right 62% of the time, the usual three 47%.
+
+For the site, the model adds something only from about 30 seconds on; before that the search alone is as good. (It was trained before we repaired 62 matches that our reader had lost; the check is on the repaired data.)
 
 So the site is worth listening to, and a single player's next step is a lean, not a promise. A call is only made when somebody has just been seen, because the feed can go quiet for ten seconds; a call nobody can check is not scored. Tried and dropped: earlier rounds of the same match, the team's own rounds counting more, who carries the spike, and utility. None made the search better.
 
 ## How good are the predictions?
 
-Every match is predicted from earlier matches only, in date order (`prep/predict.ts`). Settings were chosen on the 40–70% stretch; the numbers below are the last 30% (603 maps from 27 Feb 2026), which no choice was based on. The app shows the live table under **My reads**.
+Every match is predicted from earlier matches only, in date order (`prep/predict.ts`). Settings were chosen on the 40–70% stretch; the numbers below are the last 30% (622 maps from 26 Feb 2026), which no choice was based on. The app shows the live table under **My reads**.
 
 | Prediction | Right | What it has to beat |
 |---|---|---|
-| Which site (rounds that ended in a plant, paused about 12 s before it, from only what a defender could see) | **83.2%** | 73.5% following their utility, 46.9% the team's usual site |
-| Same, at a fixed 20 s into the round | 61.5% | 46.5% the team's usual site |
-| Direction of the next gun fight, within 30° | **59.5%** | 44.9% from the callout alone |
-| Exact callout where a defender sets up | 32.8% (top three: 61.6%) | 28.7% usual for that agent |
+| Which site (rounds that ended in a plant, paused about 12 s before it, from only what a defender could see) | **83.3%** | 73.6% following their utility, 47.3% the team's usual site |
+| Same, at a fixed 20 s into the round | 61.2% | 46.9% the team's usual site |
+| Direction of the next gun fight, within 30° | **60.0%** | 45.1% from the callout alone |
+| Exact callout where a defender sets up | 32.8% (top three: 61.6%) | 28.9% usual for that agent |
 | Exact callout 10 s later | 39.3% (top three: 72.5%) | 34.7% "stays put" |
-| Who wins a gun fight | 57.5% | 56.3% from the guns alone |
-| Strategy of the next attack | 28.6% | 28.1% the most common one: **no real skill** |
+| Who wins a gun fight | 57.6% | 56.4% from the guns alone |
+| Strategy of the next attack | 28.5% | 28.3% the most common one: **no real skill** |
 
 What we learned, including what did not work: a player's own past added **nothing measurable** to the next-10-seconds and aim predictions once the exact spot, agent, heading and teammates were known. It helps a little for setups, where earlier rounds of the same match help most. A player's record with one particular gun did not predict who wins, so the app only calls a gun better when luck is unlikely, and says so.
 
-Two more habits joined the forecast for the game plan, set on the 40–70% stretch and checked on the last 30%: the way into a site (said 74%, came true 79%) and where they stand after a plant (never strong: no team reaches 70%). How much early utility a team uses and how often it buys an Operator carry over to the next match (errors 7 to 10% smaller than guessing the map's average); its timing does a little (3.5%). Win rates per site do not, so the plan never says "their B is weak".
+Two more habits joined the forecast for the game plan, set on the 40–70% stretch and checked on the last 30%: the way into a site (said 74%, came true 78%) and where they stand after a plant (never strong: no team reaches 70%). How much early utility a team uses and how often it buys an Operator carry over to the next match (errors 7 to 10% smaller than guessing the map's average); its timing does a little (3.5%). Win rates per site do not, so the plan never says "their B is weak".
 
 Habit sentences show their sample size. Decks use the team's last 16 games on the map.
 

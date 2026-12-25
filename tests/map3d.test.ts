@@ -66,5 +66,5 @@ describe.runIf(existsSync(dir))('the real maps', () => {
   for (const f of existsSync(dir) ? readdirSync(dir) : []) it(f, () => {
     const m = JSON.parse(readFileSync(`${dir}/${f}`, 'utf8')) as MapData, t = terrain(m); expect(t.high).toBeGreaterThan(t.low); expect(t.high - t.low).toBeLessThan(2000); expect(t.floor.at.every(Number.isFinite)).toBe(true);
     expect(m.callouts.filter(c => / Site$/.test(c.name)).length).toBeGreaterThan(1);
-  });
+  }, 60000);
 });

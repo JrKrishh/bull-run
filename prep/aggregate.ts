@@ -3,6 +3,7 @@
 //   local-data/decks/<team>__<map>.json drills (real rounds, trimmed) + habit counts for one team on one map
 //   local-data/moments/<map>.json, .bin where everybody stood each 2 s of every round, for "Where are they?"
 //   local-data/spots/<team>__<map>.json where each player holds, aims, peeks, smokes, enters and stands after a plant
+//   local-data/utility/<map>.json, .bin every ability and every Operator round of every team, for "Playbook"
 //   local-data/index.json               teams, maps, counts
 // All of it is derived from licensed GRID data: never commit local-data/.
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -20,6 +21,8 @@ import { attackPlan } from './strategy.ts';
 import { roles } from './roles.ts';
 import { styles } from './style.ts';
 import { today } from './today.ts';
+import { writePlaybookCheck } from './playbook.ts';
+import { utility, writeUtility, writeUtilityCheck } from './utility.ts';
 
 const MAX_GAMES_PER_DECK = 16, MAX_MOMENTS = 60; // per deck, for each of the movement and aim drills
 
@@ -91,6 +94,7 @@ export async function aggregate(out: string) {
   const pred = await predict(out);
   // What each habit is worth next match, how each team plays, and which advice works. All checked on later matches.
   const games = listGames(out), spots = moments(games, callouts, m => rasters.get(m)?.b); writeMoments(out, spots); writeAhead(out, games, callouts, spots);
+  const casts = utility(games, m => rasters.get(m), callouts); writeUtility(out, casts); writeUtilityCheck(out, casts, callouts); writePlaybookCheck(out, casts);
   const next = forecast(games, callouts, rasters), rows = measure(games, callouts), style = styles(games, callouts, rows), who = roles(games, callouts), record = review(rows), advice = judge(rows), live = today(games, callouts), stand = positions(games, callouts), at = new Map(games.map((g, i) => [g.id!, i]));
   writeFileSync(path.join(out, 'forecast.json'), JSON.stringify({ habits: next.metrics, style: style.held, roles: who.held, routes: next.routes, advice, rules: advice ? rules(rows) : [], today: live.file, finder: checkFinder(spots, callouts), ways: stand.held, lines: stand.lines, linesCheck: stand.check }));
   /** Only today's roster: a habit of a player who left says nothing about the next match. */

@@ -263,7 +263,7 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .wtop i { font-style: normal; }
 .wcap { margin-top: 6px; font-size: 13px; line-height: 1.5; color: var(--dim); max-width: 640px; }
 .wcap b { color: var(--text); }
-@media (max-width: 1250px) { .top { gap: 12px; } nav { gap: 0; } .navbtn { white-space: nowrap; padding: 6px 8px; font-size: 14px; } .brand, .who { white-space: nowrap; } .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
+@media (max-width: 1400px) { .top { gap: 12px; } nav { gap: 0; } .navbtn { white-space: nowrap; padding: 6px 8px; font-size: 14px; } .brand, .who { white-space: nowrap; } .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; } }
 @media (max-width: 1150px) { .planpage { grid-template-columns: 1fr 460px; } .tabs { overflow-x: auto; flex: none; } .files { grid-template-columns: 200px 1fr 340px; } }
 @media (max-width: 860px) {
   body { overflow: auto; } .top { flex-wrap: wrap; gap: 8px; } nav { flex-wrap: wrap; gap: 0; } .navbtn { white-space: nowrap; padding: 6px 9px; }
@@ -295,3 +295,10 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .breal { margin-top: 10px; padding-left: 12px; border-left: 3px solid var(--warn); } .bsay .breal p { margin: 0 0 3px; font-size: clamp(13px, 1.1vw, 16px); } .breal .tag { margin-right: 6px; }
 .bline { position: absolute; left: 24px; right: 24px; bottom: 12px; display: flex; gap: 5px; } .bline button { flex: 1; height: 16px; padding: 6px 0; border: 0; background: none; } .bline button::before { content: none; } .bline i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 2px; } .bline button { background: linear-gradient(var(--line), var(--line)) center / 100% 4px no-repeat; }
 @media (max-width: 860px) { .btop { flex-wrap: wrap; left: 12px; right: 12px; } .btop > b { flex-basis: 100%; font-size: 14px; } .btop .gap { display: none; } .planpage.briefing .stage canvas { top: 138px; height: calc(100% - 446px); } .bsay { left: 12px; right: 12px; height: 262px; } .brief > .clock { left: 12px; top: 146px; margin-left: 0; font-size: 26px; } .bline { left: 12px; right: 12px; } }
+
+/* "Playbook": set plays, abilities by place, and the Operator (src/utilityview.ts, src/playsview.ts) */
+.util:not(.plays) .bar { display: none; } .util.plays .stage canvas { height: calc(100% - 158px); } .steps { grid-column: 1 / -1; margin: 6px 0; padding-left: 22px; font-size: 13.5px; line-height: 1.6; color: var(--dim); } .steps li b { color: var(--accent); font-weight: 600; } .steps li.on { color: var(--text); } .util .card.spot .see { grid-column: 1 / -1; margin: 4px 0 0; justify-self: start; }
+.util .stage canvas { top: 92px; height: calc(100% - 104px); } .util .filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; } .util .filters select { font-size: 13px; padding: 6px 8px; min-width: 0; max-width: 230px; }
+.util .see.all { margin: 0; } .util .lead { font-size: 17px; line-height: 1.45; margin: 4px 0 10px; } .util .card { margin-bottom: 12px; } .util .card .evid { margin-bottom: 4px; } .util .tag { font-style: normal; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 9px; margin-left: 6px; white-space: nowrap; } .util .tag.more { background: #3a2f12; color: var(--warn); } .util .tag.less { background: #223040; color: var(--dim); }
+@media (max-width: 860px) { .util .stage canvas { top: 150px; height: calc(100% - 160px); } .util.plays .stage canvas { height: calc(100% - 250px); } }
+@media (min-width: 861px) and (max-width: 1150px) { .who { display: none; } }
