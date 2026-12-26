@@ -18,6 +18,10 @@ webstorm64.exe inspect <project> <project>\.idea\inspectionProfiles\Project_Defa
 
 The second run, with those checks switched off, shows the 7 that are left. The switched-off list is in `.idea/inspectionProfiles/Project_Default.xml`.
 
+## WebStorm 2026.3.2: its MCP server, for inspections while it is open
+
+**26 Dec 2026.** With the project open and Settings > MCP Server switched on, WebStorm's `lint_files` checked the seven files the "habit has stopped" change touched: nothing found. Over all 78 code, style and page files it showed six notes, all from the list of seven above. A file with planted mistakes was tried first, to be sure that "nothing" means nothing: the unused constant was found, the wrong return type was not. So `npx tsc --noEmit` stays the type check.
+
 ## Junie 26.12.2 (command line): the "this habit has stopped" line on the timeout card
 
 **26 Dec 2026.** Junie wrote the card's side of it from a written brief: the rule that counts misses (`stopped` in `src/today.ts`), what the card then says, the tick button with three states and the replay of past matches (`src/timeout.ts`), and four tests. It took 16 minutes in one run and passed the type check and all tests. How many misses it takes was measured separately (`prep/spots.ts`), because Junie never sees the match data.
