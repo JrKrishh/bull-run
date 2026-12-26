@@ -38,6 +38,8 @@ export interface Habit extends Expect {
   seen: [number, number, number, number, number?][];                 // rounds it happened in, newest first: [index into games, round, x, y, ms if it has a moment]
   before: Expect | null; then: { hit: number; of: number } | null;   // what was expected before their latest `held` games, and what they did
 }
+/** A player's own place to look for today. `what`: the agent, or the ability the first smoke is thrown with. In a tape (and in ticks) `key` means they were there, `!key` that they had the chance and were somewhere else. */
+export interface TodaySpot { key: string; kind: 'start' | 'smokeAtk' | 'smokeDef'; who: string; what: string; out: string; p: number }
 export type Trait = 'hitTime' | 'atkUtil' | 'defUtil' | 'operator' | 'lurk' | 'earlyAtk' | 'earlyDef' | 'force' | 'save' | 'tradeAtk' | 'arrive' | 'push';
 export type Job = 'duelAtk' | 'duelDef' | 'entry' | 'far' | 'op';
 export interface Deck {
@@ -49,7 +51,7 @@ export interface Deck {
   style: Record<Trait, { value: number; usual: number; rounds: number; stands: 'high' | 'low' | null } | null>;   // stands: far enough from the usual to say so, in a direction that came true later
   roles: { job: Job; who: string; agent: string; p: number; any: number; n: number; seen: [number, number, number, number][] }[];   // players who do a job more than an even share
   review: { id: string; kept: number; n: number; usual: number; lost: [number, number, number, number, number][] }[];               // their own rounds against the plays that work; lost: [index into games, round, x, y, hit at ms]
-  today: { plan: Record<string, number>; games: { before: Record<string, number>; tape: [number, 'atk' | 'def', string[]][] }[] };   // for the timeout card: how often to expect each thing, and what was seen in each full-buy round of `games`
+  today: { plan: Record<string, number>; spots: TodaySpot[]; games: { before: Record<string, number>; spots: TodaySpot[]; tape: [number, 'atk' | 'def', string[]][] }[] };   // for the timeout card: how often to expect each thing, and what was seen in each full-buy round of `games` (`spots`: what was expected before that match)
   ways: (Way & { who: string })[];       // how their players fight and smoke, where it is clearly not like others
   hits: [number, number, number, string, string][];                  // [index into games, round, seconds in, site, buy]
   roster: { name: string; agent: string }[];
@@ -101,7 +103,9 @@ export interface ForecastFile {
   rules: { id: string; side: 'atk' | 'def'; name: string; broke: string; early: number; late: number; kept: number; verdict: Play['verdict'] }[];
   routes: Record<string, Record<string, { out: string; p: number }[]>>;
   advice: { plays: Play[]; follow: Follow[] } | null;
-  today: { kinds: Record<'trap' | 'op' | 'opAtk' | 'site' | 'fake' | 'split' | 'lurk' | 'first' | 'opSpot', Trust>; pause: Record<'early' | 'late', { points: number; se: number }> & { n: number } };
+  today: { kinds: Record<'trap' | 'op' | 'opAtk' | 'site' | 'fake' | 'split' | 'lurk' | 'first' | 'opSpot', Trust>; pause: Record<'early' | 'late', { points: number; se: number }> & { n: number };
+    /** A player's own place, missed `after` times running or more: how often they were back there the next time, on later matches (prep/spots.ts). holds: clearly less than half the time. */
+    spots: { after: number; kinds: Record<'start' | 'smoke', { plan: number; came: number; rounds: number; holds: boolean }> } | null };
   finder: Record<'atk' | 'def', Record<'others' | 'site', { usual: number; near: number; search: number; said: number; n: number }>> | null;   // how often "Where are they?" was right, against two simple guesses (prep/moments.ts)
   ways: Record<WayId, Record<'high' | 'low', { said: number; was: number; rounds: number; holds: boolean }>>;
   lines: Record<string, Record<'atk' | 'def', Record<string, Line>>>; linesCheck: { fights: number; said: number; came: number };   // map > side > callout

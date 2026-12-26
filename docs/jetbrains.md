@@ -18,6 +18,14 @@ webstorm64.exe inspect <project> <project>\.idea\inspectionProfiles\Project_Defa
 
 The second run, with those checks switched off, shows the 7 that are left. The switched-off list is in `.idea/inspectionProfiles/Project_Default.xml`.
 
+## Junie 26.12.2 (command line): the "this habit has stopped" line on the timeout card
+
+**26 Dec 2026.** Junie wrote the card's side of it from a written brief: the rule that counts misses (`stopped` in `src/today.ts`), what the card then says, the tick button with three states and the replay of past matches (`src/timeout.ts`), and four tests. It took 16 minutes in one run and passed the type check and all tests. How many misses it takes was measured separately (`prep/spots.ts`), because Junie never sees the match data.
+
+It worked in a copy of the code that has no match data in it or beside it. Its session log was checked afterwards: 11 commands, all of them checks and diffs, and no path outside that copy.
+
+Changed in review, by hand: in a replay, where nothing can be ticked, the note now explains the × instead of talking about a second click; a stopped row is coloured like the other rows that changed; the rule was added to the printed card.
+
 ## Project settings kept in the repository
 
 - `.run/`: run configurations for the app, the tests and the data prep.

@@ -203,6 +203,7 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .tick { width: 30px; height: 30px; border-radius: 6px; border: 1px solid var(--line); background: #0e151d; vertical-align: middle; }
 .tick:hover:not(:disabled) { border-color: var(--accent); }
 .tick.on { background: var(--them); border-color: var(--them); }
+.tick.no::after { content: '×'; font-size: 22px; font-weight: 700; line-height: 1; }
 .tick:disabled { cursor: default; }
 .say { border-left: 3px solid var(--line); background: var(--panel2); border-radius: 0 8px 8px 0; padding: 9px 12px; margin-top: 6px; }
 .say b { display: block; font-size: 16px; line-height: 1.4; }
