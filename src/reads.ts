@@ -2,9 +2,10 @@
 import { loadModel, type DrillType } from './data.ts';
 import * as srs from './srs.ts';
 import { tendencies } from './tendencies.ts';
-import { app, esc, h, pct, TYPE_INFO } from './ui.ts';
+import { app, esc, h, pct, TYPE_INFO, visit } from './ui.ts';
 
 export async function showReads() {
+  const gone = visit();
   const p = srs.current(), model = await loadModel().catch(() => null), rs = p ? srs.reads(p.id) : [];
   const row = (t: DrillType) => {
     const x = rs.filter(r => r.type === t); if (!x.length) return '';
@@ -19,7 +20,7 @@ export async function showReads() {
     <div class="tips">${tips.length ? tips.map(t => `<div class="tip ${t.kind}">${esc(t.text)} <small>(${t.n} reads)</small></div>`).join('') : `<p class="note">${rs.length} reads so far. Patterns show up from about 8 reads of one kind.</p>`}</div>
     <p class="note">Your next session leans toward the kinds of rounds you have been getting wrong.</p>`}
     ${model ? modelTable(model) : ''}</div>`);
-  app.replaceChildren(el);
+  if (gone()) return; app.replaceChildren(el);
 }
 
 /** Straight from local-data/model.json: every line is a test on matches the model had not seen, next to the simple guess it has to beat. */

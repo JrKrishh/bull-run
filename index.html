@@ -3,24 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Read the Round</title>
+  <title>Bull Run: AI strategist for VALORANT</title>
   <link rel="stylesheet" href="/src/style.css" />
 </head>
 <body>
-  <header class="top">
-    <div class="brand"><span class="mark"></span>READ <b>THE</b> ROUND</div>
-    <nav>
-      <button data-nav="plan" class="navbtn">Game plan</button>
-      <button data-nav="rounds" class="navbtn">All rounds</button>
-      <button data-nav="match" class="navbtn">Call the match</button>
-      <button data-nav="finder" class="navbtn">Where are they?</button>
-      <button data-nav="players" class="navbtn">Players</button>
-      <button data-nav="utility" class="navbtn">Playbook</button>
-      <button data-nav="setup" class="navbtn">Practice</button>
-      <button data-nav="reads" class="navbtn">My reads</button>
-      <button data-nav="board" class="navbtn">Coach board</button>
-    </nav>
-    <div id="who" class="who"></div>
+  <header>
+    <div class="top">
+      <div class="brand"><span class="mark"></span><span>BULL <b>RUN</b></span></div>
+      <nav>
+        <button class="navbtn" data-nav="plan">Game plan</button>
+        <button class="navbtn" data-nav="match">Call the match</button>
+        <button class="navbtn" data-group="scout">Scout</button>
+        <button class="navbtn" data-group="practice">Practice</button>
+      </nav>
+      <div id="matchup" class="matchup"></div>
+    </div>
+    <div class="sub" data-sub="scout" hidden>
+      <button data-nav="players">Players <small>what each one does</small></button>
+      <button data-nav="utility">Playbook <small>set plays and abilities</small></button>
+      <button data-nav="rounds">All rounds <small>every round on one clock</small></button>
+      <button data-nav="finder">Where are they? <small>from the one you see</small></button>
+    </div>
+    <div class="sub" data-sub="practice" hidden>
+      <button data-nav="setup">Drills <small>make the call yourself</small></button>
+      <button data-nav="reads">My reads <small>what you get right</small></button>
+      <button data-nav="board">Coach board <small>the whole roster</small></button>
+      <div id="who" class="who"></div>
+    </div>
   </header>
   <main id="app"></main>
   <script type="module" src="/src/main.ts"></script>

@@ -7,6 +7,11 @@ export const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<'
 export const pct = (v: number) => `${Math.round(100 * v)}%`;
 /** Set by whichever screen is running an animation, so leaving the screen can stop it. */
 export const running: { stop: (() => void) | null } = { stop: null };
+/** A screen that is still loading when another one is opened must not land on top of it: ask before showing. */
+let visits = 0;
+export const visit = () => { const mine = ++visits; return () => mine !== visits; };
+/** The menu, for the screens: open the one on show again, or go to another. src/main.ts fills it in. */
+export const shell = { again: () => {}, open: (_screen: string) => {} };
 
 const KEY = 'read-the-round.sel';
 const saved = (() => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}'); } catch { return {}; } })();

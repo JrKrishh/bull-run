@@ -1,12 +1,14 @@
-# Read the Round
+# Bull Run
 
 **An AI strategist for VALORANT. It studies an opponent's past matches, builds your team a game plan, explains every call, and shows you the real rounds behind it.**
 
-Pick your team, the opponent and the map. You get a plan in four parts: when they attack, when you attack, after the plant, and what they can read in *you*.
+Pick your team, the opponent and the map at the top; every page follows that one choice. The first page is the short version: what sets this opponent apart, in up to four numbers, and one thing to do in each part of the round. Behind it is the plan in four parts: when they attack, when you attack, after the plant, and what they can read in *you*.
+
+The menu has four places. **Game plan** says what to do. **Call the match** tests the app on a match that was already played. **Scout** is the evidence: Players, Playbook, All rounds, Where are they? **Practice** is for learning the reads yourself, and starts with one button.
 
 1. **What they will probably do.** Every habit is a forecast for the **next** match, not a count of the past: where their early utility sends them, which way they come in, how soon they hit, who holds the Operator, where each defender sets up, who throws the first smoke and from where.
 2. **What works against it.** Before the strategist may recommend anything, that advice was measured on every round in the data, and had to hold in the early matches *and* again in the later ones. Of 26 common pieces of advice, 9 held up. The other 17 are listed as not proven or thrown out, and the strategist may not recommend the ones that were thrown out, such as faking first, splitting, hitting fast, pushing up, moving people early, or hitting the site they lose most.
-3. **What sets them apart.** Most habits are everybody's habits. The top of the plan names up to four things this opponent or one of its players does differently from other teams on the map (who takes the first fight, who comes late, whether they have the Operator less than others), what to expect because of it, and the rounds to watch.
+3. **What sets them apart.** Most habits are everybody's habits. The first page names up to four things this opponent or one of its players does differently from other teams on the map (who takes the first fight, who comes late, whether they have the Operator less than others), what to expect because of it, and the rounds to watch.
 4. **An AI that explains it.** A language model gives jobs to your players and says why. A strong model writes the calls itself from the evidence: Claude, if you are signed in to its command line, or an open 27-billion-parameter model on a rented Hugging Face GPU. A small local model through Ollama (free) gets a narrower job: it takes the calls the evidence engine has already worked out, hands out the jobs and explains them.
 5. **A fact checker that does not trust the AI.** Every call must cite its evidence. Code then checks each number, player, agent and place against that evidence, refuses thrown-out advice, and refuses claims about the opponent that cite no habit of theirs. A refused call gets one rewrite, then it is thrown away and the built-in call stands. The screen says how many passed.
 6. **One click to the proof.** Each call is drawn on the map, and "Watch 12 rounds" replays the real rounds behind it on a 3D map built only from where pros have stood (no Riot artwork). Players run, shoot and fall as they did in the round, with a faint trail behind them; turn the map, zoom in, or click a player to follow them. The flat map is one click away.
@@ -35,11 +37,11 @@ You need Node.js 24 or newer and the official hackathon data.
 ```
 hackathon/
 ├── stl-grid-data/     ← github.com/cloud9esports/stl-hackathon-2026-grid-starter (never committed)
-└── read-the-round/    ← this repo
+└── bull-run/          ← this repo
 ```
 
 ```
-cd read-the-round
+cd bull-run
 npm install
 npm run prep     # reads ../stl-grid-data, writes local-data/ (35 to 60 min on 8 cores the first time; after that 6 to 11 min)
 npm run dev      # http://localhost:5400
@@ -86,7 +88,7 @@ Scouting reports say "A in 9 of 11 rounds, 82%". We checked what happens next: e
 | Habits shown as 70% or more | Said | Next match |
 |---|---|---|
 | Plain count, as scouting reports print it | 82% | **67%** |
-| Read the Round's forecast | 80% | **81%** |
+| Bull Run's forecast | 80% | **81%** |
 
 The forecast counts recent matches more, treats rounds of one match as partly the same evidence, and pulls small samples toward what every team does there. How strongly was chosen per kind of habit on the 40–70% stretch. The plain count is worst for "which site on this buy" (says 79%, comes true 55%) and "where this player stands as they hit" (80%, 55%), and best for "which site after this utility" (86%, 80%).
 
@@ -325,3 +327,5 @@ The GRID data is licensed only for this hackathon. This repository contains no d
 ## Licence
 
 MIT, Boopathi Raja. See [LICENSE](LICENSE).
+
+Bull Run is an independent project made for a hackathon. Riot Games does not endorse or sponsor it. VALORANT is a trademark of Riot Games, Inc.

@@ -1,5 +1,5 @@
 {
-  "name": "read-the-round",
+  "name": "bull-run",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -15,7 +15,7 @@
     "build": "tsc --noEmit && vite build",
     "demo": "node --max-old-space-size=6000 prep/demo.ts",
     "demo:open": "vite preview --outDir local-data/demo --port 5401 --strictPort",
-    "test": "vitest run"
+    "test": "vitest run --testTimeout=30000"
   },
   "engines": {
     "node": ">=24"

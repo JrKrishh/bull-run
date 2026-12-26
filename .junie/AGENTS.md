@@ -1,4 +1,4 @@
-# Read the Round: notes for Junie
+# Bull Run: notes for Junie
 
 Read `CLAUDE.md` in the project root first: it has the layout and the rules of the project. These come on top.
 

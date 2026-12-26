@@ -1,4 +1,6 @@
-# Read the Round — notes for agents
+# Bull Run — notes for agents
+
+Called "Read the Round" until 26 Dec 2026. The folder on Yang's laptop, the WebStorm module and the browser's storage keys (`read-the-round.*`) keep the old name on purpose: renaming the keys would lose saved practice.
 
 Cloud9 x JetBrains "Sky's The Limit" 2026, Category 1 (VALORANT scouting). Deadline **13 Jan 2027 00:30 IST**.
 Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
@@ -39,7 +41,8 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - `server/strategist.ts` — Vite plugin, `/api/strategist`: Claude CLI composes phase by phase (`writePhase`); a small Ollama model only explains the built-in calls one by one (`explain`), because it invents tactics when it composes. Checker, one repair, else the built-in call stands (`Call.plain`). Cached in `local-data/plans/`; saved calls cite evidence by name (`nameOf`), so a rebuild or new evidence does not lose them. Renaming an evidence `key` does.
 - `server/gpu.ts` + `prep/plans.ts` — `npm run plans -- --gpu`: one Hugging Face job (vLLM, Qwen3.6 27B, A100) writes all Cloud9 plans, cancelled in `finally` (`tests/gpu.test.ts`, faked network). A force-killed process cannot cancel: the job then runs until its one-hour limit, so stop it by hand. It costs money (about $1 for all 169 plans): ask Yang before a run, and read the first few plans while it writes. `--fresh` rewrites; writing stops after 30 minutes and what is left keeps its last plan. Saved plans are checked again on every read, and a summary that is not one (`goodIdea`) gives way to the built-in summary: read the model's output, not only the pass counts.
 - `prep/demo.ts` + `src/demo.ts` — `npm run demo`: the judges' demo, a static build in `local-data/demo/` (one series, two maps, 20 matches). `src/demo.ts` is only in that build (`MODE === 'demo'`): it answers for the server and words the line under the menu. What needs every match is counted at packing time: `Utility.ready` (looked up in `abilitiesOf`, `operator`, `playbook`) and `GameFile.calls` (used by `src/match.ts`; both sides call `say` in `src/ahead.ts`). A new screen or filter that reads other teams' data needs the same, or the demo shows it empty. Licence: never commit it, show it only for judging, take it offline when the judging ends, ask Yang before putting it anywhere. "Where are they?" really searches only the packed matches there, so its check figures are left out.
-- `src/plan.ts` home screen, `src/watch.ts` replays the rounds behind a call.
+- `src/plan.ts` home screen: `glance()` is its first tab, the short version (what is different about them, one call per part of the round); the asides (`ASIDE`) are opened from it. `src/watch.ts` replays the rounds behind a call.
+- `src/matchup.ts` — the one team / opponent / map choice, in the header, read by every screen (`settle`). A screen never gets its own picker for these.
 - `src/brief.ts` + `src/briefing.ts` — "Brief the team": the plan as slides (pure, tested: which evidence is filmed, which round, which seconds) and the screen over the plan's own map (`MapView.fly`). It adds no words of its own. `drawRound` / `clockAt` in `src/watch.ts` draw a round for both screens; `over` in `src/replay.ts` is where a round ends (the plant can come after the last kill).
 - `prep/thin.ts` — the check that killed "their weak site" (alone, 5 s).
 - `prep/build.ts` — parallel cached extraction (`local-data/games/.done-v4/`, bump on format change) then aggregate (~6 min).
@@ -49,7 +52,7 @@ Owner: Boopathi Raja (credit name). Port 5400 (`npm run dev`).
 - `src/` — Vite + TypeScript app, no framework. `mapview.ts` draws the map, `replay.ts` fills in
   positions between sightings, `habits.ts` counts the evidence, `srs.ts` profiles + Leitner boxes (localStorage), `drill.ts` one drill,
   `matchday.ts` the before/after test (the deck's latest `held` games are never in practice),
-  `reads.ts` + `tendencies.ts` the user's own reads and the model table, `main.ts` the rest.
+  `reads.ts` + `tendencies.ts` the user's own reads and the model table, `main.ts` the menu (`SCREENS`, `GROUPS`, the address after `#`), practice and the coach board. A new screen goes into `SCREENS`, and calls `visit()` before it loads and asks it before it shows, or a slow screen lands on top of the next one.
 
 ## Rules learned on 24 Dec
 - The AI reads `Evidence.brief` (no numbers); the app prints `Evidence.text`. Never let the model be the source of a number.

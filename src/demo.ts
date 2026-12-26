@@ -25,6 +25,6 @@ const SAYS: Record<string, () => string> = {
 };
 const strip = h(`<div class="demo" title="Match data © GRID and Riot Games, ability data © Cloud9. Shown under the hackathon’s data licence, for judging only. Riot Games does not endorse this project."><b>Judges’ demo</b><span>Cloud9 GC against SEN Otters, ${info.packed} of ${n(info.all)} matches.</span><span data-says></span></div>`), says = strip.querySelector('[data-says]')!;
 document.querySelector('header')!.after(strip); document.body.classList.add('indemo');
-const tell = () => { says.textContent = SAYS[document.querySelector<HTMLElement>('.navbtn.on')?.dataset.nav ?? 'plan']?.() ?? ''; }; tell();
+const tell = () => { says.textContent = SAYS[document.body.dataset.screen ?? 'plan']?.() ?? ''; }; tell();
 for (const on of ['click', 'change']) document.addEventListener(on, () => setTimeout(tell));
 new MutationObserver(tell).observe(app, { childList: true });   // a screen that has loaded has settled on its map

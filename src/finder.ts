@@ -1,11 +1,11 @@
 // "Where are they?": put down the opponents you can see, at a time on the clock. The app finds the earlier rounds that
 // looked like that and shows where the others were, which site was hit, and the rounds themselves. It can also start from
 // a real moment (here, or from any round being watched), so the answer can be held against what happened.
-import { fmtTime, loadForecast, loadIndex, loadMap, loadMoments, titleCase } from './data.ts';
+import { fmtTime, loadForecast, loadIndex, loadMap, loadMoments } from './data.ts';
 import { COLORS, MapView } from './mapview.ts';
 import { alive, CLOSE, find, front, next, others, STEP, toCell, toWorld, weight, zones, type Moments } from './moments.ts';
-import { options, settle } from './plan.ts';
-import { app, esc, h, pct, running, saveSel, sel } from './ui.ts';
+import { settle } from './matchup.ts';
+import { app, esc, h, pct, running, sel, visit } from './ui.ts';
 import { watch } from './watch.ts';
 
 type Spot = { x: number; y: number };
@@ -28,6 +28,7 @@ function anyMoment(M: Moments, team: string, side: 'atk' | 'def'): void {
 }
 
 export async function showFinder(): Promise<void> {
+  const gone = visit();
   const index = await loadIndex().catch(() => null); if (!index) { app.replaceChildren(h('<div class="empty">No data yet. Run <code>npm run prep</code> first (see README).</div>')); return; }
   const { them } = settle(index), [map, F, M] = await Promise.all([loadMap(sel.map), loadForecast(), loadMoments(sel.map).catch(() => null)]);
   if (!M || !map.callouts.length) { app.replaceChildren(h('<div class="empty">This map has no positions yet. Run <code>npm run prep -- --aggregate-only</code>, then reload.</div>')); return; }
@@ -37,13 +38,10 @@ export async function showFinder(): Promise<void> {
 
   const el = h(`<div class="screen planpage finder">
     <div class="stage"><canvas class="picking"></canvas>
-      <div class="pick"><select id="them" title="Opponent">${options(index, them.id)}</select><span>on</span><select id="map" title="Map">${Object.entries(them.maps).sort((a, b) => b[1].games - a[1].games).map(([m, v]) => `<option value="${m}" ${m === sel.map ? 'selected' : ''}>${titleCase(m)} (${v.games})</option>`).join('')}</select></div>
       <label class="clockbar"><b></b><input type="range" min="0" max="${LAST}" title="Time on the round clock"><span>round clock</span></label></div>
     <aside class="side"><div class="calls"></div></aside></div>`);
-  app.replaceChildren(el);
+  if (gone()) return; app.replaceChildren(el);
   const $ = <T extends HTMLElement>(s: string) => el.querySelector(s) as T, stage = $('.stage'), canvas = $<HTMLCanvasElement>('canvas'), view = new MapView(canvas, map), slider = $<HTMLInputElement>('input[type=range]'); let stop: (() => void) | null = null;
-  $<HTMLSelectElement>('#them').onchange = e => { sel.team = (e.target as HTMLSelectElement).value; sel.map = ''; saveSel(); running.stop?.(); void showFinder(); };
-  $<HTMLSelectElement>('#map').onchange = e => { sel.map = (e.target as HTMLSelectElement).value; saveSel(); running.stop?.(); void showFinder(); };
 
   const search = () => { const r = state.real && M.rounds[state.real.r]; return find(M, { side: state.side, step: state.step, spots: state.spots.map(p => toCell(M, p.x, p.y)), them: state.them, us: state.us, team: them.id, skip: r ? r.g : undefined }, zone); };
   let F0 = search();

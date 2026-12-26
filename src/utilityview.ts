@@ -4,10 +4,10 @@
 import { loadDeck, loadIndex, loadMap, loadMoments, loadPlaysCheck, loadUtility, loadUtilityCheck, nearest, titleCase } from './data.ts';
 import { abilityName } from './habits.ts';
 import { COLORS, MapView } from './mapview.ts';
-import { options, settle } from './plan.ts';
+import { settle } from './matchup.ts';
 import { playsView } from './playsview.ts';
 import type { Buy } from './together.ts';
-import { app, esc, h, pct, running, saveSel, sel } from './ui.ts';
+import { app, esc, h, pct, running, saveSel, sel, visit } from './ui.ts';
 import { abilitiesOf, ABILITIES, fiveOf, operator, PLACED, roundsOf, SORTS, unlike, type Ask, type Operator, type Side, type Sort, type Spot, type UFight } from './utility.ts';
 import { watch } from './watch.ts';
 
@@ -17,7 +17,9 @@ const TIMES: [string, number, number][] = [['Any time', -99, 999], ['Before the 
 /** Seconds into the round, in words. */
 export const when = (t: number) => (t < -1 ? `${Math.round(-t)} s before the round` : t < 1 ? 'as the round starts' : `${Math.round(t)} s in`);
 
+document.addEventListener('teams', () => { state.who = null; });
 export async function showUtility(): Promise<void> {
+  const gone = visit();
   const index = await loadIndex().catch(() => null); if (!index) { app.replaceChildren(h('<div class="empty">No data yet. Run <code>npm run prep</code> first (see README).</div>')); return; }
   const { us, them } = settle(index), team = state.whose === 'us' && us.maps[sel.map] ? us : them, [map, U, check, M, playsCheck, deck] = await Promise.all([loadMap(sel.map), loadUtility(sel.map).catch(() => null), loadUtilityCheck().catch(() => null), loadMoments(sel.map).catch(() => null), loadPlaysCheck().catch(() => null), loadDeck(team.id, sel.map).catch(() => null)]);
   if (!U || !map.callouts.length) { app.replaceChildren(h('<div class="empty">This map has no abilities yet. Run <code>node prep/utility.ts</code>, then reload.</div>')); return; }
@@ -25,13 +27,12 @@ export async function showUtility(): Promise<void> {
   if (/^[\d.]+\.[\d.]+$/.test(state.games) && !their.some(g => g.patch === state.games)) state.games = '16';
   if (state.five && !their.some(g => fiveOf(g, team.id) === state.five)) state.five = '';
   const el = h(`<div class="screen planpage calling together util">
-    <div class="stage"><canvas></canvas><div class="pick"><select id="them" title="Opponent">${options(index, them.id)}</select><span>on</span><select id="map" title="Map">${Object.entries(them.maps).sort((a, b) => b[1].games - a[1].games).map(([m, v]) => `<option value="${m}" ${m === sel.map ? 'selected' : ''}>${titleCase(m)} (${v.games})</option>`).join('')}</select><div class="chips"></div></div>
+    <div class="stage"><canvas></canvas><div class="pick"><div class="chips"></div></div>
       <div class="bar"><b class="clock"></b><button class="cta" data-go="play">Run it</button><div class="run"><div class="tl"></div><input type="range" min="-3" max="40" step="0.5" value="40" aria-label="Round clock"></div></div></div>
     <aside class="side"><div class="calls"></div></aside></div>`);
-  app.replaceChildren(el);
+  if (gone()) return; app.replaceChildren(el);
   const $ = <T extends HTMLElement>(s: string) => el.querySelector(s) as T, view = new MapView($<HTMLCanvasElement>('canvas'), map), box = $('.calls'), chips = $('.chips');
   const again = () => { saveSel(); running.stop?.(); void showUtility(); };
-  $<HTMLSelectElement>('#them').onchange = e => { sel.team = (e.target as HTMLSelectElement).value; sel.map = ''; state.who = null; again(); }; $<HTMLSelectElement>('#map').onchange = e => { sel.map = (e.target as HTMLSelectElement).value; again(); };
 
   const sets = playsView({ U, M, map, view, stage: $('.stage'), color, team: team.name, own: state.whose === 'us', roster: deck?.roster.map(p => p.name) ?? [], place, check: playsCheck });
   let stop: (() => void) | null = null, spots: Spot[] = [], kinds: ReturnType<typeof abilitiesOf> = [], op: Operator | null = null, R = { games: [] as number[], mine: [] as number[], others: [] as number[] }, on = 0;

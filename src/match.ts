@@ -6,11 +6,11 @@ import { fmtTime, loadAhead, loadDeck, loadForecast, loadGame, loadIndex, loadMa
 import { COLORS, MapView } from './mapview.ts';
 import { STEP, toWorld, zones, type MomentRound } from './moments.ts';
 import { ask, placeIn, standing, type Before } from './net.ts';
-import { options, settle } from './plan.ts';
+import { settle } from './matchup.ts';
 import { along } from './terrain.ts';
 import { agentTag, playersAt, pose, trails } from './replay.ts';
 import { kindOf, read, siteOf } from './today.ts';
-import { app, esc, h, pct, running, saveSel, sel } from './ui.ts';
+import { app, esc, h, pct, running, saveSel, sel, visit } from './ui.ts';
 
 const state = { key: '', game: -1, n: 1, speed: 2, each: false };
 const BEFORE = -4000, HOLD = 2800, LOOK = 1300;   // ms: the clock before the barriers drop; how long a call stands still; how long the last one's result is shown first
@@ -23,6 +23,7 @@ interface Rnd { r: Round; R: MomentRound; atk: boolean; slots: number[]; known: 
 interface Score { site: { n: number; start: number; last: number; usual: number }; next: { n: number; first: number; three: number; stay: number }; setup: { n: number; first: number; three: number } }
 
 export async function showMatch(): Promise<void> {
+  const gone = visit();
   const index = await loadIndex().catch(() => null); if (!index) { app.replaceChildren(h('<div class="empty">No data yet. Run <code>npm run prep</code> first (see README).</div>')); return; }
   const { us, them } = settle(index), [deck, map, F, M, check] = await Promise.all([loadDeck(them.id, sel.map), loadMap(sel.map), loadForecast(), loadMoments(sel.map).catch(() => null), loadAhead().catch(() => null)]);
   if (!M || !map.callouts.length) { app.replaceChildren(h('<div class="empty">This map has no positions yet. Run <code>npm run prep -- --aggregate-only</code>, then reload.</div>')); return; }
@@ -61,14 +62,12 @@ export async function showMatch(): Promise<void> {
   // ---------- The page ----------
   const el = h(`<div class="screen planpage calling">
     <div class="stage"><canvas></canvas>
-      <div class="pick"><select id="them" title="Opponent">${options(index, them.id)}</select><span>on</span><select id="map" title="Map">${Object.entries(them.maps).sort((a, b) => b[1].games - a[1].games).map(([m, v]) => `<option value="${m}" ${m === sel.map ? 'selected' : ''}>${titleCase(m)} (${v.games})</option>`).join('')}</select>
-        <select id="game" title="A match they already played">${deck.games.map((g, i) => `<option value="${i}" ${i === state.game ? 'selected' : ''}>vs ${esc(g.opp)}, ${new Date(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</option>`).join('')}</select></div>
+      <div class="pick"><span>Match to call</span><select id="game" title="A match they already played">${deck.games.map((g, i) => `<option value="${i}" ${i === state.game ? 'selected' : ''}>vs ${esc(g.opp)}, ${new Date(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</option>`).join('')}</select></div>
       <div class="bar"><b class="clock"></b><button class="cta" data-go="play">Play</button><button class="ghost" data-go="next" title="Jump to the next call">Next call</button><button class="ghost" data-go="speed" title="Playing speed"></button><label title="Wait at every call until you press Play"><input type="checkbox" ${state.each ? 'checked' : ''}> Stop at every call</label></div></div>
     <aside class="side"><div class="calls"></div></aside></div>`);
-  app.replaceChildren(el);
+  if (gone()) return; app.replaceChildren(el);
   const $ = <T extends HTMLElement>(s: string) => el.querySelector(s) as T, view = new MapView($<HTMLCanvasElement>('canvas'), map), box = $('.calls'), playBtn = $('[data-go=play]');
   const again = () => { saveSel(); running.stop?.(); void showMatch(); };
-  $<HTMLSelectElement>('#them').onchange = e => { sel.team = (e.target as HTMLSelectElement).value; sel.map = ''; again(); }; $<HTMLSelectElement>('#map').onchange = e => { sel.map = (e.target as HTMLSelectElement).value; again(); };
   $<HTMLSelectElement>('#game').onchange = e => { state.game = Number((e.target as HTMLSelectElement).value); state.n = 1; again(); };
 
   let q = rounds.find(x => x.r.n === state.n) ?? rounds[0], t = BEFORE, playing = false, age = 0, cur: Called | null = null, last: Called | null = null, who: number | null = null, alive = true, raf = 0, stamp = 0, whole = false;

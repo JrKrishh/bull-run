@@ -4,10 +4,10 @@
 import { angDiff, loadDeck, loadForecast, loadIndex, loadMap, loadModel, loadSpots, loadTeamFile, nearest, titleCase, type Deck, type GunRow, type PlayerFile, type PlayerSpots, type SpotGroup, type SpotRow, type Step, type TeamFile } from './data.ts';
 import { COLORS, MapView } from './mapview.ts';
 import { openRounds } from './rounds.ts';
-import { settle } from './plan.ts';
+import { settle } from './matchup.ts';
 import { agentTag } from './replay.ts';
 import { best, forecastOf, groupName, LIMITS, personal, rowText, STEPS, waysOf, WHAT, type Side } from './spots.ts';
-import { app, esc, h, pct, running, sel } from './ui.ts';
+import { app, esc, h, pct, running, sel, visit } from './ui.ts';
 import { watch } from './watch.ts';
 
 const state = { whose: 'them' as 'them' | 'us', player: '', step: 'start' as Step | 'files', site: '', row: 0, side: 'def' as Side, layers: new Set(['moves', 'aim']), time: 0, econ: 'all' };
@@ -25,15 +25,16 @@ export function gunVerdict(rows: GunRow[], rifle: { better: string; sure: number
 
 type Team = { deck: Deck; file: TeamFile; players: PlayerSpots[]; color: string };
 export async function showPlayers() {
+  const gone = visit();
   const index = await loadIndex().catch(() => null); if (!index) { app.replaceChildren(h('<div class="empty">No data yet. See the README for the build.</div>')); return; }
   const { us, them } = settle(index), get = async (id: string, color: string): Promise<Team> => { const [deck, file, s] = await Promise.all([loadDeck(id, sel.map), loadTeamFile(id, sel.map), loadSpots(id, sel.map)]); return { deck, file, players: s.players, color }; };
   const [map, model, F, theirs, ours] = await Promise.all([loadMap(sel.map), loadModel().catch(() => null), loadForecast(), get(them.id, COLORS.them), us.maps[sel.map] ? get(us.id, COLORS.accent) : null]);
   if (!ours) state.whose = 'them';
   const el = h(`<div class="screen files">
-    <section class="col"><h2>${titleCase(sel.map)}</h2><div class="list" id="who2"></div></section>
+    <section class="col"><div class="list" id="who2"></div></section>
     <div class="stage"><canvas class="picking"></canvas><div class="hud wrap" id="tools"></div><div class="legend"><span id="ask"></span></div></div>
     <aside class="side" id="info"></aside></div>`);
-  app.replaceChildren(el);
+  if (gone()) return; app.replaceChildren(el);
   const stage = el.querySelector<HTMLElement>('.stage')!, view = new MapView(el.querySelector('canvas')!, map), side$ = el.querySelector('#info')!; let q: { x: number; y: number } | null = null, stop: (() => void) | null = null;
   const T = () => (state.whose === 'us' && ours ? ours : theirs), one = () => T().players.find(p => p.name === state.player) ?? null;
   const P = () => T().file.players.find(p => p.name === state.player) ?? T().file.players[0], S = () => P().sides[state.side];

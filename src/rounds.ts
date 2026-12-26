@@ -3,10 +3,10 @@
 import { fmtTime, loadDeck, loadGame, loadIndex, loadMap, loadMoments, titleCase, type GameFile } from './data.ts';
 import { COLORS, MapView } from './mapview.ts';
 import { zones } from './moments.ts';
-import { options, settle } from './plan.ts';
+import { settle } from './matchup.ts';
 import { agentTag, playersAt, pose, trails } from './replay.ts';
 import { areas, buyOf, FEW, mostly, SPAN, spotAt, track, type Buy } from './together.ts';
-import { app, esc, h, pct, running, saveSel, sel } from './ui.ts';
+import { app, esc, h, pct, running, saveSel, sel, visit } from './ui.ts';
 import { watch } from './watch.ts';
 
 const state = { side: 'atk' as 'atk' | 'def', buy: 'full' as Buy | 'all', site: '', who: null as string | null, whose: 'them' as 'them' | 'us' };
@@ -16,7 +16,9 @@ const BUYS: [Buy | 'all', string][] = [['full', 'Full buy'], ['pistol', 'Pistol'
 /** g: index into the team's matches; way: where its five were (src/together.ts), worked out when first needed; hit: ms. */
 interface One { g: number; r: GameFile['rounds'][number]; players: { name: string; agent: string; us: boolean }[]; slots: number[]; side: 'atk' | 'def'; buy: Buy; site: string | null; hit: number | null; way: Float32Array | null }
 
+document.addEventListener('teams', () => { state.who = null; });
 export async function showRounds(): Promise<void> {
+  const gone = visit();
   const index = await loadIndex().catch(() => null); if (!index) { app.replaceChildren(h('<div class="empty">No data yet. Run <code>npm run prep</code> first (see README).</div>')); return; }
   const { us, them } = settle(index), team = state.whose === 'us' && us.maps[sel.map] ? us : them, [deck, map, M] = await Promise.all([loadDeck(team.id, sel.map), loadMap(sel.map), loadMoments(sel.map).catch(() => null)]);
   if (!M || !map.callouts.length) { app.replaceChildren(h('<div class="empty">This map has no positions yet. Run <code>npm run prep -- --aggregate-only</code>, then reload.</div>')); return; }
@@ -25,14 +27,13 @@ export async function showRounds(): Promise<void> {
 
   const el = h(`<div class="screen planpage calling together">
     <div class="stage"><canvas></canvas>
-      <div class="pick"><select id="them" title="Opponent">${options(index, them.id)}</select><span>on</span><select id="map" title="Map">${Object.entries(them.maps).sort((a, b) => b[1].games - a[1].games).map(([m, v]) => `<option value="${m}" ${m === sel.map ? 'selected' : ''}>${titleCase(m)} (${v.games})</option>`).join('')}</select><div class="chips"></div></div>
+      <div class="pick"><div class="chips"></div></div>
       <div class="bar"><b class="clock"></b><button class="cta" data-go="play">Pause</button><button class="ghost" data-go="speed" title="Playing speed"></button><div class="run"><div class="tl"></div><input type="range" min="0" max="${SPAN}" step="500" value="0" aria-label="Round clock"></div></div></div>
     <aside class="side"><div class="calls"><div class="told"></div><h3></h3><div class="strip"></div></div></aside></div>`);
-  app.replaceChildren(el);
+  if (gone()) return; app.replaceChildren(el);
   const $ = <T extends HTMLElement>(s: string) => el.querySelector(s) as T, view = new MapView($<HTMLCanvasElement>('canvas'), map), box = $('.calls'), told = $('.told'), chips = $('.chips'), range = $<HTMLInputElement>('input[type=range]'), tl = $('.tl'), playBtn = $('[data-go=play]');
   const days = deck.games.map(g => new Date(g.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }));
   const again = () => { saveSel(); running.stop?.(); void showRounds(); };
-  $<HTMLSelectElement>('#them').onchange = e => { sel.team = (e.target as HTMLSelectElement).value; sel.map = ''; state.who = null; again(); }; $<HTMLSelectElement>('#map').onchange = e => { sel.map = (e.target as HTMLSelectElement).value; again(); };
 
   const all: One[] = []; let shown: One[] = [], games = 0, t = 0, speed = 4, playing = true, alive = true, raf = 0, stamp = 0, said = '', listed = '';
   /** Singled out: one player (by name), one round, or the rounds that had somebody in a place at a time. */
