@@ -1,7 +1,7 @@
 // "Set plays": abilities that a team throws together, from the same spots at the same time, in round after round. One ability
 // is a habit; three at once were rehearsed. The counting, apart from the screen (src/utilityview.ts) and the check on later
 // matches (prep/playbook.ts). Only the opening counts: what is thrown for the hit itself hardly ever comes back as a set.
-import { ABILITIES, cast, expect, PLACED, roundsOf, WIDE, type Cast, type Setting, type Side, type Utility } from './utility.ts';
+import { ABILITIES, cast, expect, PLACED, readyKey, roundsOf, WIDE, type Cast, type Setting, type Side, type Utility } from './utility.ts';
 
 /** near (cm), late (s): how far off a throw may be and still count; open: the opening, in seconds; least: rounds a play must be seen in; worth: rounds times abilities after the first, so that two abilities need more rounds than five (asking for a second match as well was tried: worse); rare: how often others do it, when too few had these agents. */
 export interface PlayRules { near: number; late: number; open: number; least: number; worth: number; rare: number; set: Setting }
@@ -65,6 +65,7 @@ const over = (p: SetPlay, R: PlayRules) => p.p - (p.usual ?? R.rare);
 export const hits = (pieces: Spot[], opening: Cast[], R = RULES) => pieces.filter(p => opening.some(c => fits(p, c, R))).length;
 
 export function playbook(U: Utility, q: PlayAsk, R = RULES): Playbook {
+  if (U.ready) return U.ready[readyKey('set', { ...q, buy: 'all' })] as Playbook;
   const all = roundsOf(U, { ...q, buy: 'all', who: null, from: -99, to: 999 }), casts = openingOf(U, q.side, R.open), mine = all.mine.filter(r => gun(U, r, q.side)), found = piecesOf(U, mine, casts, R).slice(0, 60), often = found.filter(p => p.in.size / mine.length >= ALWAYS), use = found.filter(p => p.in.size / mine.length < ALWAYS), plays: SetPlay[] = [];
   let free = new Set(mine); const others = all.others.filter(r => gun(U, r, q.side));
   const bare = ({ in: _, ...p }: Piece & { in: Set<number> }): Piece => p;

@@ -303,3 +303,7 @@ table.mini tr.holds td:last-child { color: var(--good); }
 .util .see.all { margin: 0; } .util .lead { font-size: 17px; line-height: 1.45; margin: 4px 0 10px; } .util .card { margin-bottom: 12px; } .util .card .evid { margin-bottom: 4px; } .util .tag { font-style: normal; font-size: 11px; font-weight: 600; padding: 2px 7px; border-radius: 9px; margin-left: 6px; white-space: nowrap; } .util .tag.more { background: #3a2f12; color: var(--warn); } .util .tag.less { background: #223040; color: var(--dim); }
 @media (max-width: 860px) { .util .stage canvas { top: 150px; height: calc(100% - 160px); } .util.plays .stage canvas { height: calc(100% - 250px); } }
 @media (min-width: 861px) and (max-width: 1150px) { .who { display: none; } }
+/* The judges' demo (src/demo.ts): one line under the menu, and no filters that would need every match. */
+.demo { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 7px 20px; font-size: 13px; color: var(--dim); background: #0f2533; border-bottom: 1px solid #0d4a63; } .demo b { color: var(--accent); font-weight: 600; }
+.indemo .util .filters + .chips.who, .indemo [data-f=five], .indemo [data-f=time] { display: none; }
+@media print { .demo { display: none; } }

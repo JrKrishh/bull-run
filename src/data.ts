@@ -1,4 +1,5 @@
 // Shapes of the files prep/ writes into local-data/, and their loaders.
+import type { Said } from './ahead.ts';
 import type { PlaybookCheck } from './playbook.ts';
 import type { Utility, UtilityCheck } from './utility.ts';
 import type { Moments } from './moments.ts';
@@ -149,8 +150,8 @@ export const loadUtility = (map: string) => {
 export const loadPlaysCheck = () => get<PlaybookCheck>('/local-data/utility/plays.json');
 export const loadUtilityCheck = () => get<UtilityCheck>('/local-data/utility/check.json');
 
-/** A whole game, as extracted: for watching the rounds behind a habit. */
-export interface GameFile { players: { name: string; agent: string; team: string }[]; rounds: { n: number; atk: string; len: number; snaps: (number | null)[][]; casts: Cast[]; kills: Kill[]; plant: { t: number; x: number; y: number } | null; win: string | null; gun: string[]; load: number[]; hits: { t: number; a: number; v: number; d: number; ax: number; ay: number; vx: number; vy: number }[]; spike: { t: number; s: number; on: boolean }[] }[] }
+/** A whole game, as extracted: for watching the rounds behind a habit. calls: only in the demo (prep/demo.ts), what "Call the match" says about a team, by round and ms, worked out beforehand; model: whether the trained model had a say. */
+export interface GameFile { calls?: Record<string, { model: boolean; at: Record<string, Record<string, Said>> }>; players: { name: string; agent: string; team: string }[]; rounds: { n: number; atk: string; len: number; snaps: (number | null)[][]; casts: Cast[]; kills: Kill[]; plant: { t: number; x: number; y: number } | null; win: string | null; gun: string[]; load: number[]; hits: { t: number; a: number; v: number; d: number; ax: number; ay: number; vx: number; vy: number }[]; spike: { t: number; s: number; on: boolean }[] }[] }
 export const loadGame = (seriesId: string, gameNumber: number) => get<GameFile>(`/local-data/games/${seriesId}-${gameNumber}.json`);
 
 export const nearest = (cs: Callout[], x: number, y: number) => {

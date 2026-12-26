@@ -3,7 +3,7 @@
 // seconds later. The site comes from the whole rounds that looked like this one. Nothing after the moment itself is read,
 // and only earlier matches are searched. The app and its check (prep/ahead.ts) use this same file.
 // Tried and dropped: earlier rounds of the same match, the team's own rounds counting more, who carries the spike, utility.
-import { find, next, ROW, STEP, UNSEEN, weight, type Found, type Moments } from './moments.ts';
+import { find, next, ROW, STEP, UNSEEN, weight, type Found, type MomentRound, type Moments } from './moments.ts';
 import type { Thought } from './net.ts';
 
 /** Fewer earlier matches on a map than this are too few to call from. */
@@ -90,6 +90,13 @@ export function hit(M: Moments, now: Now, sites: { sup: string; x: number; y: nu
   let w = 0, sw = 0; for (const l of f.like) { const r = M.rounds[l.r], v = weight(l, { sigma: 8, usual: 2, own: 4 }), d = r.hit == null ? 99 : r.hit - l.s * STEP; w += v; if (d > 0 && d <= AHEAD) sw += v; }
   const ps = w ? sw / w : 0, third = Math.min(...S.map(s => { const d = A.map(c => off(c, s) / 10).sort((a, b) => a - b); return d[Math.min(2, d.length - 1)]; })), x = [1, Math.log((ps + 0.02) / (1.02 - ps)), third, now.t / 60000, them / 5, us / 5];
   return { sites: S.map((s, i) => ({ site: s.site, p: e[i] / sum })).sort((a, b) => b.p - a.p), soon: 1 / (1 + Math.exp(-x.reduce((a, v, i) => a + v * SOON[i], 0))), found: f };
+}
+
+/** Everything that is said about one team at the moment `now`: where each player will be in ten seconds, and on attack, until they are there, the site. The search ends at the plant (or at 95 s); the model (T) goes on. upto: only matches before this one. */
+export interface Said { hit: Hit | null; moves: Move[] }
+export function say(M: Moments, R: MomentRound, now: Now, side: 'atk' | 'def', sites: { sup: string; x: number; y: number }[], team: string, upto: number, zone: Uint8Array, T: Thought | null): Said {
+  const open = now.t < Math.min(R.k * STEP * 1000, 95000), there = R.hit != null && R.hit * 1000 <= now.t;
+  return { hit: side === 'atk' && open && !there ? joinHit(hit(M, now, sites, team, upto, zone), T) : null, moves: join(open ? moves(M, now, side, upto, zone) : [], T, now, side, zone) };
 }
 
 /** How the trained model (src/net.ts) and the search are put together; fitted on the 40-70% stretch (node prep/ahead.ts --mix). place: the search's share; sharp: >1 makes the joint chance bolder; reach: metres around the search's arrow that count for it; site, soon: the search's share. */

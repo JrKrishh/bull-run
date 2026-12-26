@@ -188,5 +188,6 @@ async function showBoard() {
   app.replaceChildren(el);
 }
 
+if (import.meta.env.MODE === 'demo') await import('./demo.ts');
 renderWho();
 nav('plan');

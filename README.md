@@ -57,6 +57,8 @@ Claude and the GPU job get the evidence list only (habit sentences and player na
 
 **The trained model** behind "Call the match" is optional too: `npm run train` after `npm run prep`. It needs Python with PyTorch and a graphics card with 4 GB, takes about two hours, and trains only on this machine: the data and the weights never leave it. Without it the app calls the match by search alone.
 
+**A demo for the judges.** `npm run demo` (5 to 13 min, after `npm run prep` and `npm run plans`) packs one real series into plain files that need no server, no AI and none of the original data: Cloud9 GC against SEN Otters on Lotus and Split, 20 of the 2,075 matches, in `local-data/demo/`. `npm run demo:open` shows it at http://localhost:5401, and any other file server does too. All nine screens work, and a line under the menu says on each what is different from the full version. What the app counts from every team's matches is counted beforehand and only the results go in, and so does what the trained model says: the demo has no other team's rounds and no weights in it. It is made from licensed data like everything in `local-data/`: never commit it, show it for judging only, and take it down when the judging ends.
+
 Set `STL_DATA_DIR` if the data lives elsewhere. `npm run prep` also downloads the community callout table (place names and minimap orientation) from valorant-api.com once.
 
 ## What is in the data, and what is inferred
@@ -311,7 +313,7 @@ It catches wrong numbers, names and places, thrown-out advice and claims without
 
 ## Data licence
 
-The GRID data is licensed only for this hackathon. This repository contains no data. `local-data/` (round replays, decks, plans, rasters built from the data) is git-ignored. Run `git ls-files | grep -Ei '\.(zst|jsonl)$|local-data|stl-grid-data'` before pushing: it must print nothing.
+The GRID data is licensed only for this hackathon. This repository contains no data. `local-data/` (round replays, decks, plans, rasters built from the data, the judges' demo) is git-ignored. Run `git ls-files | grep -Ei '\.(zst|jsonl)$|local-data|stl-grid-data'` before pushing: it must print nothing.
 
 ## Built with
 

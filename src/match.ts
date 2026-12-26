@@ -1,7 +1,7 @@
 // "Call the match": a real match that has already been played, watched as if it were live. Before each round, and every ten
 // seconds in it, the app says what the opponents will do next, from earlier matches and from what had been seen by then.
 // Then the round runs on, every call is held against what happened, and the score is kept next to the simplest guess.
-import { AHEAD, callTimes, came, ENOUGH, hit, join, joinHit, known, moves, SURE, zoneOf, type Hit, type Move } from './ahead.ts';
+import { AHEAD, callTimes, came, ENOUGH, known, say, SURE, zoneOf, type Hit, type Move } from './ahead.ts';
 import { fmtTime, loadAhead, loadDeck, loadForecast, loadGame, loadIndex, loadMap, loadMoments, loadNet, loadSetups, nearest, titleCase, type GameFile } from './data.ts';
 import { COLORS, MapView } from './mapview.ts';
 import { STEP, toWorld, zones, type MomentRound } from './moments.ts';
@@ -30,20 +30,20 @@ export async function showMatch(): Promise<void> {
   const G = deck.games[state.game], before = M.games.findIndex(g => g[0] === G.seriesId && g[1] === G.gameNumber), [file, setups] = await Promise.all([loadGame(G.seriesId, G.gameNumber).catch(() => null), loadSetups(G.seriesId, G.gameNumber).catch(() => null)]);
   if (!file || before < 0) { app.replaceChildren(h('<div class="empty">This match is not in the built files. Run <code>npm run prep -- --aggregate-only</code>, then reload.</div>')); return; }
   const few = before < ENOUGH, zone = zones(M, map.callouts), sites = map.callouts.filter(c => / Site$/.test(c.name)), name = (z: number) => map.callouts[z]?.name ?? '?', players = file.players.map(p => ({ name: p.name, agent: p.agent, us: p.team !== them.id }));
-  const net = few ? null : await loadNet(sel.map, before).catch(() => null), place = net && placeIn(net, sel.map, { zone, min: M.min, sites }, map.callouts.length);
+  const net = few ? null : await loadNet(sel.map, before).catch(() => null), place = net && placeIn(net, sel.map, { zone, min: M.min, sites }, map.callouts.length), stored = file.calls?.[them.id], model = stored ? stored.model : !!place;
   const rounds: Rnd[] = file.rounds.flatMap(r => {
     const R = M.rounds.find(q => q.g === before && q.n === r.n); if (!R) return []; const A = file.players.flatMap((p, i) => (p.team === r.atk ? [i] : [])), D = file.players.flatMap((p, i) => (p.team === r.atk ? [] : [i])), end = R.k * STEP * 1000, slots = [...A, ...D];
-    return [{ r, R, atk: r.atk === them.id, slots, known: standing(M, file, r, before, slots), end, times: few ? [] : callTimes(r, place ? r.len - 1000 : Math.min(end, 95000)), to: place ? r.len : Math.min(r.len, end + AHEAD * 1000), at: new Map() }];
+    return [{ r, R, atk: r.atk === them.id, slots, known: standing(M, file, r, before, slots), end, times: few ? [] : callTimes(r, model ? r.len - 1000 : Math.min(end, 95000)), to: model ? r.len : Math.min(r.len, end + AHEAD * 1000), at: new Map() }];
   });
   if (!rounds.length) { app.replaceChildren(h('<div class="empty">This match has no complete rounds.</div>')); return; }
   const tape = deck.today.games[state.game], plan = tape?.before ?? {};
 
   // ---------- The calls ----------
-  /** What is said at `t`: known() and ask() read nothing later, and only matches before this one were searched and learned from. The search ends at the plant; the model goes on. */
+  /** What is said at `t`: known() and ask() read nothing later, and only matches before this one were searched and learned from. */
   const callAt = (q: Rnd, t: number): Called => {
-    let c = q.at.get(t); if (c) return c; const now = known(M, q.r, q.slots, t), side = q.atk ? 'atk' : 'def', T = net && place ? ask(net, place, file, q.r, t, q.known) : null, open = t < Math.min(q.end, 95000);
-    c = { t, hit: q.atk && open && !(q.R.hit != null && q.R.hit * 1000 <= t) ? joinHit(hit(M, now, sites, them.id, before, zone), T) : null,
-      moves: join(open ? moves(M, now, side, before, zone) : [], T, now, side, zone).map(m => { const s = q.slots[m.slot], at = t + AHEAD * 1000, p = came(M, q.r, s, at); return { ...m, was: p && zoneOf(zone, p), why: q.r.kills.some(k => k.v === s && k.t <= at) ? 'died' : at >= q.r.len ? 'round over' : 'not seen' }; }) };
+    let c = q.at.get(t); if (c) return c; const said = stored?.at[q.r.n]?.[t] ?? say(M, q.R, known(M, q.r, q.slots, t), q.atk ? 'atk' : 'def', sites, them.id, before, zone, net && place ? ask(net, place, file, q.r, t, q.known) : null);
+    c = { t, hit: said.hit,
+      moves: said.moves.map(m => { const s = q.slots[m.slot], at = t + AHEAD * 1000, p = came(M, q.r, s, at); return { ...m, was: p && zoneOf(zone, p), why: q.r.kills.some(k => k.v === s && k.t <= at) ? 'died' : at >= q.r.len ? 'round over' : 'not seen' }; }) };
     q.at.set(t, c); return c;
   };
   /** Operator and traps, for rounds in which both teams had a full buy: the plan for this match, moved by its earlier rounds. Nothing where there was no plan yet: today's plan already knows this match. */

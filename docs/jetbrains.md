@@ -20,7 +20,7 @@ The second run, with those checks switched off, shows the 7 that are left. The s
 
 ## WebStorm 2026.3.2: its MCP server, for inspections while it is open
 
-**26 Dec 2026.** With the project open and Settings > MCP Server switched on, WebStorm's `lint_files` checked the seven files the "habit has stopped" change touched: nothing found. Over all 78 code, style and page files it showed six notes, all from the list of seven above. A file with planted mistakes was tried first, to be sure that "nothing" means nothing: the unused constant was found, the wrong return type was not. So `npx tsc --noEmit` stays the type check.
+**26 Dec 2026.** With the project open and Settings > MCP Server switched on, WebStorm's `lint_files` checked the seven files the "habit has stopped" change touched: nothing found. Over all 78 code, style and page files it showed six notes, all from the list of seven above. A file with planted mistakes was tried first, to be sure that "nothing" means nothing: the unused constant was found, the wrong return type was not. So `npx tsc --noEmit` stays the type check. Later that day it checked the ten files of the judges' demo (`npm run demo`): nothing found.
 
 ## Junie 26.12.2 (command line): the "this habit has stopped" line on the timeout card
 

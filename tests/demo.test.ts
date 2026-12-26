@@ -1,0 +1,41 @@
+// The judges' demo may carry only its own matches: what leaves the full data, on invented rounds.
+import { describe, expect, it } from 'vitest';
+import { fewMoments, fewUtility } from '../prep/demo.ts';
+import { ROW, type MomentRound, type Moments } from '../src/moments.ts';
+import { playbook } from '../src/playbook.ts';
+import { abilitiesOf, ABILITIES, operator, type Utility } from '../src/utility.ts';
+
+const cs = [{ name: 'A Site', sup: 'A', x: 0, y: 0 }, { name: 'B Site', sup: 'B', x: 5000, y: 0 }];
+
+describe('positions in the demo', () => {
+  const at: number[] = [], rounds: MomentRound[] = [];
+  for (let g = 0; g < 4; g++) for (let n = 1; n <= 2; n++) { const from = at.length / ROW; for (let s = 0; s < 3; s++) at.push(s, ...Array(ROW - 1).fill(10 * g + n)); rounds.push({ g, n, atk: `t${g}`, def: 'd', win: 1, site: 'A', hit: 30, from, k: 3 }); }
+  const M: Moments = { min: { x: 0, y: 0 }, games: [0, 1, 2, 3].map(g => [`s${g}`, 1, `2026-01-0${g + 1}`]), teams: { t0: 'T0', t1: 'T1', t2: 'T2', t3: 'T3', d: 'D' }, rounds, at: Uint8Array.from(at) }, few = fewMoments(M, new Set(['s1-1', 's3-1']));
+  it('keeps the packed matches whole and in their place', () => {
+    expect(few.games.map(g => g[0])).toEqual(['', 's1', '', 's3']); expect(few.rounds.map(r => [r.g, r.n])).toEqual([[1, 1], [1, 2], [3, 1], [3, 2]]);
+    for (const r of few.rounds) { const o = M.rounds.find(q => q.g === r.g && q.n === r.n)!; expect([...few.at.subarray(r.from * ROW, (r.from + r.k) * ROW)]).toEqual([...M.at.subarray(o.from * ROW, (o.from + o.k) * ROW)]); }
+  });
+  it('carries nothing of the others', () => { expect(few.at).toHaveLength(4 * 3 * ROW); expect(Object.keys(few.teams).sort()).toEqual(['d', 't1', 't3']); expect(JSON.stringify(few.games)).not.toMatch(/s0|s2|01-01|01-03/); });
+});
+
+describe('the playbook in the demo', () => {
+  const names = Object.keys(ABILITIES), five = ['sova', 'omen', 'breach', 'viper', 'jett'], rows: number[][] = [];
+  const full: Utility = { teams: { T: 'T', U: 'U', V: 'V', W: 'W' }, abilities: names, games: [], rounds: [], fights: [], casts: new Int16Array(0) };
+  ([['T', 'U'], ['V', 'W'], ['T', 'U'], ['V', 'W']] as [string, string][]).forEach((teams, g) => {
+    full.games.push({ id: `s${g}`, n: 1, date: `2026-01-1${g}`, patch: g > 1 ? '12.1' : '12.0', teams, names: teams.flatMap(t => [1, 2, 3, 4, 5].map(i => `${t}${i}`)), agents: [...five, ...five] });
+    for (let n = 1; n <= (teams[0] === 'T' ? 8 : 30); n++) { const r = full.rounds.length; full.rounds.push({ g, n, atk: 0, buy: [n === 1 ? 'pistol' : 'full', 'full'], op: [n % 2 ? 4 : -1, -1], site: 'A', won: 1 }); if (teams[0] === 'T' ? n % 2 : n < 3) [['recon-bolt', 0, 1], ['dark-cover', 1, 3], ['fault-line', 2, 5]].forEach(([ab, s, t]) => rows.push([r, (s as number) | (names.indexOf(ab as string) << 4), (t as number) * 10, 10, 10, 0])); }
+  });
+  full.fights.push({ r: 0, s: 4, t: 12, x: 0, y: 0, ex: 900, ey: 0, how: 'kill' }); full.casts = Int16Array.from(rows.flat());
+  const few = JSON.parse(JSON.stringify({ ...fewUtility(full, new Set(['s0-1', 's2-1']), ['T', 'U'], cs), casts: [] })) as Utility, ask = { side: 'atk' as const, who: null, from: -99, to: 999 };
+  it('shows what the full version counts from every match', () => {
+    for (const team of ['T', 'U']) for (const pick of [{ last: 16 }, { last: 5 }, {}, { patch: '12.0' }]) for (const buy of ['all', 'full', 'pistol'] as const) {
+      const q = { ...ask, team, buy, ...pick }, same = (a: unknown, b: unknown) => expect(a).toEqual(JSON.parse(JSON.stringify(b)));
+      same(playbook(few, q), playbook(full, q)); same(operator(few, q, cs), operator(full, q, cs)); same(abilitiesOf(few, q, 'recon'), abilitiesOf(full, q, 'recon')); same(abilitiesOf(few, q, 'smoke'), abilitiesOf(full, q, 'smoke'));
+    }
+    expect(playbook(few, { ...ask, team: 'T' }).plays[0].usual).toBeGreaterThan(0); expect(abilitiesOf(few, { ...ask, team: 'T', buy: 'all' }, 'recon')[0].spots[0].usual).toBeGreaterThan(0);
+  });
+  it('carries nothing of the others', () => {
+    const { ready, ...rest } = few, text = JSON.stringify(rest); expect(few.casts).toHaveLength(0); expect(few.fights).toEqual([]); expect(ready).toBeTruthy(); expect(text).not.toMatch(/"[VW]\d?"/); expect(text).not.toMatch(/"s[13]"/); expect(few.rounds).toHaveLength(full.rounds.length);
+    expect(few.rounds.filter(r => few.games[r.g].id)).toEqual(full.rounds.filter(r => full.games[r.g].teams[0] === 'T'));
+  });
+});

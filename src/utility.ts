@@ -25,7 +25,9 @@ export interface URound { g: number; n: number; atk: 0 | 1; buy: [Buy, Buy]; op:
 /** The first fight of an Operator player: where they stood and where the enemy was. how: h, no fight, where they stood at 20 s. */
 export interface UFight { r: number; s: number; t: number; x: number; y: number; ex: number; ey: number; how: 'kill' | 'death' | 'h' }
 /** casts: six numbers each, see `cast`. Games are in date order, rounds in the order of games, casts in the order of rounds. */
-export interface Utility { teams: Record<string, string>; abilities: string[]; games: UGame[]; rounds: URound[]; fights: UFight[]; casts: Int16Array }
+export interface Utility { teams: Record<string, string>; abilities: string[]; games: UGame[]; rounds: URound[]; fights: UFight[]; casts: Int16Array; ready?: Record<string, unknown> }
+/** ready: only in the demo (prep/demo.ts), which carries what was counted instead of other teams' rounds. */
+export const readyKey = (kind: string, q: { team: string; side: Side; buy?: Buy | 'all'; last?: number; patch?: string }) => `${kind} ${q.team} ${q.side} ${q.buy ?? 'all'} ${q.patch ?? q.last ?? 0}`;
 export const WIDE = 6;
 /** Round, player slot, ability, seconds into the round, centimetres, direction in radians. */
 export const cast = (U: Utility, i: number) => { const c = U.casts, k = i * WIDE; return { r: c[k], s: c[k + 1] & 15, ab: c[k + 1] >> 4, t: c[k + 2] / 10, x: c[k + 3] * 10, y: c[k + 4] * 10, a: c[k + 5] / 1000 }; };
@@ -98,6 +100,7 @@ export function spotsOf(U: Utility, q: Ask, ability: string, R = roundsOf(U, q),
 
 /** Every ability of a sort that this team has used, with its spots; for the list and the map. */
 export function abilitiesOf(U: Utility, q: Ask, sort: Sort, R = roundsOf(U, q)): { ability: string; agent: string; n: number; used: number; spots: Spot[] }[] {
+  if (U.ready) return (U.ready[readyKey(sort, q)] ?? []) as ReturnType<typeof abilitiesOf>;
   return Object.entries(ABILITIES).filter(([, v]) => v.sort === sort).flatMap(([ability, v]) => {
     const n = R.mine.filter(i => five(U.rounds[i], q.side).some(s => U.games[U.rounds[i].g].agents[s] === v.agent && (!q.who || U.games[U.rounds[i].g].names[s] === q.who))).length; if (n < LEAST) return [];
     const mine = new Set(R.mine), used = new Set(castsOf(U, U.abilities.indexOf(ability), q.side).map(i => cast(U, i)).filter(c => mine.has(c.r) && c.t >= q.from && c.t < q.to && (!q.who || U.games[U.rounds[c.r].g].names[c.s] === q.who)).map(c => c.r)).size; if (!used) return [];
@@ -129,6 +132,7 @@ export interface Operator {
   spots: { x: number; y: number; ex: number; ey: number; k: number; n: number; who: string; kills: number; deaths: number; seen: number[] }[]; fights: UFight[];
 }
 export function operator(U: Utility, q: Ask, sites: { x: number; y: number }[], R = roundsOf(U, q)): Operator {
+  if (U.ready) return U.ready[readyKey('op', q)] as Operator;
   const at = nth(q.side), name = (i: number) => U.games[U.rounds[i].g].names[U.rounds[i].op[at]], has = (i: number) => U.rounds[i].op[at] >= 0, far = (f: UFight) => sites.length > 0 && Math.min(...sites.map(s => Math.hypot(s.x - f.x, s.y - f.y))) > FORWARD;
   const wanted = R.mine.filter(i => has(i) && (!q.who || name(i) === q.who)), W = new Set(wanted), O = new Set(R.others.filter(has)), of = (S: Set<number>) => U.fights.filter(f => S.has(f.r) && U.rounds[f.r].op[at] === f.s), mine = of(W), others = of(O), enough = (n: number) => n >= ENOUGH;
   const share = (test: (f: UFight) => boolean): Count => ({ k: mine.filter(test).length, n: mine.length, usual: enough(others.length) ? others.filter(test).length / others.length : null });
