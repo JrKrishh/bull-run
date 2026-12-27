@@ -3,7 +3,7 @@ import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { area, shape } from '../prep/shape.ts';
 import type { MapData } from '../src/data.ts';
-import { FLOOR, relief, ROOF, WALL } from '../src/relief.ts';
+import { FLOOR, relief, ROOF, SITE, WALL } from '../src/relief.ts';
 import { playersAt, pose, trails } from '../src/replay.ts';
 import { sight } from '../src/sight.ts';
 import { whole } from '../src/stage.ts';
@@ -81,6 +81,7 @@ const dir = 'local-data/maps';
 describe.runIf(existsSync(dir))('the real maps', () => {
   for (const f of existsSync(dir) ? readdirSync(dir) : []) it(f, () => {
     const m = JSON.parse(readFileSync(`${dir}/${f}`, 'utf8')) as MapData, t = terrain(m), r = relief(m.shape!, t.height, t.roof); expect(t.high).toBeGreaterThan(t.low); expect(t.high - t.low).toBeLessThan(2000); expect(r.at.length).toBeGreaterThan(9000); expect(r.at.every(Number.isFinite)).toBe(true);
+    const over = r.kind.flatMap((k, n) => (k === SITE ? [r.at[n * 3 + 2] - t.height(r.at[n * 3], r.at[n * 3 + 1])] : [])); expect(over.filter(d => d > 70).length).toBeLessThanOrEqual(over.length * 0.03);   // the border of a site lies on the floor, nobody walks into it
     expect(m.callouts.filter(c => / Site$/.test(c.name)).length).toBeGreaterThan(1);
   }, 60000);
 });

@@ -73,8 +73,11 @@ export function relief(s: Shape, near: (x: number, y: number) => number, roof: (
   for (const { ring, holes } of nest([...hull, ...turned])) top(ring, holes, cut, ROOF, () => CUT);
   for (const r of turned) sides(r, cut, near, WALL, 1e9, true); for (const r of hull) sides(r, cut, () => base, ROOF);
   for (const q of s.solids) { const z = () => q.top ?? q.foot + CUT, k = q.top != null ? BOX : WALL; top(q.ring, [], z, q.top != null ? BOX : ROOF, () => (q.top != null ? -1 : CUT)); sides(q.ring, z, () => q.foot, k, 1e9, true); }
-  // The ground marked for the spike.
-  for (const q of s.sites ?? []) { const z = (() => { const l: number[] = []; for (const [x, y] of q.ring) l.push(near(x, y)); return l.sort((a, b) => a - b)[l.length >> 1] + 3; })(), n = q.ring.length, inner = shift(q.ring, 14); q.ring.forEach((p, k) => { const e = (k + 1) % n; for (const c of [p, q.ring[e], inner[e], p, inner[e], inner[k]]) corner(c[0], c[1], z, SITE); }); }
+  // The ground marked for the spike: a line painted on the floor, half a metre at a time, up and down with it, but not over the boxes that stand on it.
+  for (const q of s.sites ?? []) { const inner = shift(q.ring, 14), n = q.ring.length, usual = q.ring.map(([x, y]) => near(x, y)).sort((a, b) => a - b)[n >> 1]; q.ring.forEach((p, k) => {
+    const e = (k + 1) % n, m = Math.max(1, Math.ceil(Math.hypot(q.ring[e][0] - p[0], q.ring[e][1] - p[1]) / 50)), on = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+    for (let c = 0; c < m; c++) { const [t, u] = [c / m, (c + 1) / m], mid = near(...on(p, q.ring[e], (t + u) / 2)); if (mid > usual + 60) continue; const z = (v: P) => { const h = near(...v); return (Math.abs(h - mid) < 30 ? h : mid) + 3; }, [a, b] = [on(p, q.ring[e], t), on(p, q.ring[e], u)], [d, f] = [on(inner[k], inner[e], t), on(inner[k], inner[e], u)]; for (const v of [a, b, f, a, f, d]) corner(v[0], v[1], z(v), SITE); }
+  }); }
   return o;
 }
 
