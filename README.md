@@ -2,6 +2,8 @@
 
 **An AI strategist for VALORANT. It studies an opponent's past matches, builds your team a game plan, explains every call, and shows you the real rounds behind it.**
 
+**Try it: [bull-run-demo.pages.dev](https://bull-run-demo.pages.dev)**. One real series, Cloud9 GC against SEN Otters on two maps, nothing to install. It closes when the judging ends (3 February 2027), because the match data is licensed for the hackathon only.
+
 Pick your team, the opponent and the map at the top; every page follows that one choice. The first page is the short version: what sets this opponent apart, in up to four numbers, and one thing to do in each part of the round. Behind it is the plan in four parts: when they attack, when you attack, after the plant, and what they can read in *you*.
 
 The menu has four places. **Game plan** says what to do. **Call the match** tests the app on a match that was already played. **Scout** is the evidence: Players, Playbook, All rounds, Where are they? **Practice** is for learning the reads yourself, and starts with one button.

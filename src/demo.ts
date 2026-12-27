@@ -23,7 +23,7 @@ const SAYS: Record<string, () => string> = {
   players: () => '', utility: () => { const m = info.maps[sel.map]; return m ? `Counted beforehand from all ${m.all} matches on ${titleCase(sel.map)}. Filters for one player, the five agents and the time are in the full version.` : ''; },
   setup: () => 'Your practice stays in this browser.', reads: () => 'Your reads stay in this browser.', board: () => 'Only players from this browser are listed.',
 };
-const strip = h(`<div class="demo" title="Match data © GRID and Riot Games, ability data © Cloud9. Shown under the hackathon’s data licence, for judging only. Riot Games does not endorse this project."><b>Judges’ demo</b><span>Cloud9 GC against SEN Otters, ${info.packed} of ${n(info.all)} matches.</span><span data-says></span></div>`), says = strip.querySelector('[data-says]')!;
+const strip = h(`<div class="demo" title="Match data © GRID and Riot Games, ability data © Cloud9. Shown under the hackathon’s data licence, for judging only. Riot Games does not endorse this project."><b>Judges’ demo</b><span>Cloud9 GC against SEN Otters, ${info.packed} of ${n(info.all)} matches.</span><span data-says></span><a href="./NOTICE.txt" target="_blank" rel="noopener">Match data © GRID and Riot Games</a></div>`), says = strip.querySelector('[data-says]')!;
 document.querySelector('header')!.after(strip); document.body.classList.add('indemo');
 const tell = () => { says.textContent = SAYS[document.body.dataset.screen ?? 'plan']?.() ?? ''; }; tell();
 for (const on of ['click', 'change']) document.addEventListener(on, () => setTimeout(tell));
