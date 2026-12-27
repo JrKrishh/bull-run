@@ -8,7 +8,7 @@ import { loadCallouts, rounds, sitesOf, type Callout } from './round.ts';
 import { loadMomentFiles } from './train.ts';
 import { planFor } from '../server/strategist.ts';
 import { callTimes, ENOUGH, known, say, type Said } from '../src/ahead.ts';
-import type { Deck, ForecastFile, GameFile, Index } from '../src/data.ts';
+import type { Deck, ForecastFile, GameFile, Index, NookFile } from '../src/data.ts';
 import { ROW, STEP, zones, type Moments } from '../src/moments.ts';
 import { ask, placeIn, standing } from '../src/net.ts';
 import { playbook } from '../src/playbook.ts';
@@ -44,6 +44,8 @@ export function fewUtility(U: Utility, ids: Set<string>, teams: string[], cs: Ca
     rounds: U.rounds.map(r => (mine.has(r.g) ? r : { g: none, n: 0, atk: 0, buy: [] as unknown as Utility['rounds'][number]['buy'], op: [-1, -1] })), fights: [], casts: new Int16Array(0), ready,
   };
 }
+/** The spots with the counts of these teams only; what all teams did stays a number. */
+export const fewNooks = (f: NookFile, teams: string[]): NookFile => { const only = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([id]) => teams.includes(id))); return { ...f, teams: only(f.teams), spots: f.spots.map(s => ({ ...s, t: only(s.t) })) }; };
 /** What "Call the match" says about `team` in this match, at every moment it stops at. The same steps as in src/match.ts. */
 export function callsOf(g: any, M: Moments, cs: Callout[], team: string, netOf: ReturnType<typeof netsIn>): NonNullable<GameFile['calls']>[string] | null {
   const before = M.games.findIndex(q => q[0] === g.seriesId && q[1] === g.gameNumber); if (before < ENOUGH) return null;
@@ -68,7 +70,7 @@ async function pack(): Promise<void> {
   for (const map of MAPS) {
     const cs = callouts.get(map)!, M = all.get(map)!, decks = TEAMS.map(id => read<Deck>(`decks/${id}__${map}.json`)), ids = new Set(decks.flatMap(d => d.games.map(g => `${g.seriesId}-${g.gameNumber}`)));
     info.packed += ids.size; info.maps[map] = { all: M.games.length, packed: ids.size }; if (info.packed > MOST) throw new Error(`${info.packed} matches: too many for a demo`);
-    copy(`maps/${map}.json`); for (const id of TEAMS) for (const d of ['decks', 'spots', 'profiles']) copy(`${d}/${id}__${map}.json`);
+    copy(`maps/${map}.json`); put(`nooks/${map}.json`, fewNooks(read<NookFile>(`nooks/${map}.json`), TEAMS)); for (const id of TEAMS) for (const d of ['decks', 'spots', 'profiles']) copy(`${d}/${id}__${map}.json`);
     const { at, ...few } = fewMoments(M, ids); put(`moments/${map}.json`, few); put(`moments/${map}.bin`, at);
     const { casts, ...book } = fewUtility({ ...read<Utility>(`utility/${map}.json`), casts: new Int16Array(new Uint8Array(readFileSync(path.join(OUT, `utility/${map}.bin`))).buffer) }, ids, TEAMS, cs); put(`utility/${map}.json`, book); put(`utility/${map}.bin`, new Uint8Array(casts.buffer));
     for (const id of ids) {

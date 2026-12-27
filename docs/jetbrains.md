@@ -24,6 +24,8 @@ The second run, with those checks switched off, shows the 7 that are left. The s
 
 **26 Dec 2026, evening, the simpler layout.** `lint_files` over the 11 TypeScript files the new menu, matchup bar and overview touched, one file at a time: nothing found. (All 11 in one call ran into the time limit.)
 
+**27 Dec 2026, the measured map and the Spots screen.** `lint_files` over the 15 new or changed TypeScript files: one note, on a loop in `prep/nooks.ts` that was harder to read than it had to be. Rewritten.
+
 ## Junie 26.12.2 (command line): the "this habit has stopped" line on the timeout card
 
 **26 Dec 2026.** Junie wrote the card's side of it from a written brief: the rule that counts misses (`stopped` in `src/today.ts`), what the card then says, the tick button with three states and the replay of past matches (`src/timeout.ts`), and four tests. It took 16 minutes in one run and passed the type check and all tests. How many misses it takes was measured separately (`prep/spots.ts`), because Junie never sees the match data.

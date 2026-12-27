@@ -6,9 +6,15 @@ import type { Moments } from './moments.ts';
 import { unpack, unseen, type Block, type Net } from './net.ts';
 export interface Callout { name: string; sup: string; x: number; y: number }
 export interface MapView { xMul: number; yMul: number; xAdd: number; yAdd: number }
-export interface MapData {
+/** A piece of floor (rings in cm, outer ones and holes): level at `z`, a box that can be stood on, or sloping (z: null; plane: z = ax + by + c, else heights from the grid). */
+export interface Region { k: 'floor' | 'box' | 'slope'; z: number | null; rings: [number, number][][]; plane?: [number, number, number] }
+/** Something nobody can walk through. top: height of its upper side if shots went over it, null if it reaches up like a wall. */
+export interface Solid { top: number | null; foot: number; ring: [number, number][]; round?: boolean }
+/** A map as measured (prep/shape.ts). height: base64 Int16 per square, 10000 added, 0 is no floor. outline: rings around all floor; hull: around the outside of the walls; ropes: where people go straight up and down; sites: where the spike was planted. */
+export interface Shape { x: number; y: number; cell: number; w: number; h: number; height: string; regions: Region[]; solids: Solid[]; outline: [number, number][][]; hull: [number, number][][]; ropes?: [x: number, y: number, from: number, to: number][]; sites?: { name: string; ring: [number, number][] }[] }
+export interface MapData { shape?: Shape;
   map: string; cell: number; bounds: { min: { x: number; y: number }; max: { x: number; y: number } };
-  w: number; h: number; density: string; height?: string; callouts: Callout[]; view: MapView | null;   // height: cm, two bytes a square (prep/heights.ts)
+  w: number; h: number; density: string; callouts: Callout[]; view: MapView | null;
 }
 export interface Cast { t: number; s: number; ab: string; sl: string; x: number; y: number; z: number; dx: number; dy: number; dz: number; q: string }
 export interface Kill { t: number; k: number; v: number; w: string; kx: number; ky: number; vx: number; vy: number }
@@ -66,6 +72,12 @@ export interface Way { id: WayId; value: number; usual: number; rounds: number; 
 export interface PlayerSpots { name: string; agent: string; atk: SpotGroup[]; def: SpotGroup[]; ways: Way[] }
 /** From a spot, where fights usually go, any player. */
 export interface Line { to: string; p: number; n: number; m: [number, number, number]; x: number; y: number; tx: number; ty: number }
+/** When: on defence before the plant, on attack before the plant, or guarding the spike after it. */
+export type NookView = 'def' | 'atk' | 'post';
+/** A place that matters (prep/nooks.ts). n: rounds, all teams; tx, ty, to: where they shot, or who they ran into (for a peek or a kill from behind both ends are those of one real fight, the most usual one); see: metres away when those who came near could see it (the middle of `came` of them), and fx, fy: where many of them were then; won: [fights won, of]; bare: with nothing thrown first; t: the same for one team's latest matches. */
+export interface Nook { k: 'camp' | 'peek' | 'caught'; v: NookView; x: number; y: number; out: string; n: number; tx?: number; ty?: number; to?: string; see?: number; came?: number; fx?: number; fy?: number; kills?: number; won?: [number, number]; bare?: number; t: Record<string, { n: number; who: [string, number][]; seen: [number, number, number, number, number][] }> }
+/** base, teams: rounds played, all teams and one team's latest matches; late: for squares of 60 cm from the shape's corner where the other side stands, how close people get before they see it (dm). */
+export interface NookFile { base: Record<NookView, number>; teams: Record<string, Record<NookView, number>>; spots: Nook[]; late: { w: number; h: number; def: string; post: string } }
 export interface TeamEntry {
   id: string; name: string; events: string[]; games: number;
   maps: Record<string, { games: number; used: number; held: number; site: number; op: number; trap: number; next: number; aim: number; last: string }>;
@@ -78,6 +90,7 @@ function get<T>(url: string): Promise<T> {
   return cache.get(url)!;
 }
 export const loadIndex = () => get<Index>('/local-data/index.json');
+export const loadNooks = (map: string) => get<NookFile>(`/local-data/nooks/${map}.json`);
 export const loadMap = (map: string) => get<MapData>(`/local-data/maps/${map}.json`);
 export interface GunRow { gun: string; w: number; l: number; rate: number; usual: number; est: number; edge: number; sure: number; head: number; usualHead: number; hits: number }
 export interface SideFile {

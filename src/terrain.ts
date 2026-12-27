@@ -1,8 +1,8 @@
-// The shape of a map, worked out from data only: the floor is everywhere pros were seen standing, its height is where they
-// stood when they used an ability (prep/heights.ts), and a wall goes up wherever the floor ends. No Riot artwork.
-import type { MapData } from './data.ts';
+// The ground of a map as measured from the matches (prep/shape.ts): where there is floor, how high it is, and how people
+// walk on it. No Riot artwork.
+import type { MapData, Shape } from './data.ts';
+import { CUT, ground } from './relief.ts';
 
-const WALL = 230, RIM = 5;   // cm above the floor beside it; how far the solid goes on outside the floor, in squares
 const bytes = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 /** The floor with thin gaps between samples closed: grown by one square, then shrunk by one. */
@@ -11,49 +11,28 @@ export function floorMask(d: ArrayLike<number>, w: number, h: number): Uint8Arra
   const grown = Uint8Array.from({ length: w * h }, (_, n) => +any(d, n % w, Math.floor(n / w), true)); return Uint8Array.from({ length: w * h }, (_, n) => +(!!d[n] || !any(grown, n % w, Math.floor(n / w), false)));
 }
 
-/** Flat lists for the drawing: three numbers a corner (squares along x and y, height in cm), three corners a triangle. */
-export interface Mesh { at: number[]; tint: number[] }
 export interface Terrain {
   /** Is there floor at this place (cm)? */
   on(x: number, y: number): boolean;
   /** Height of the floor there, or of the floor nearest to it, in cm. */
   height(x: number, y: number): number;
-  low: number; high: number; floor: Mesh; walls: Mesh; top: Mesh; edges: number[];
+  /** Where the walls near this place are cut off, cm: evenly above the highest floor within a few steps. */
+  roof(x: number, y: number): number;
+  low: number; high: number; shape: Shape;
 }
 
-/** One square of a field: the part where it is above a half as a polygon, and the lines along its border. Corners go round. */
-function cut(v: number[], c: [number, number][], area: (p: [number, number][]) => void, line: (a: [number, number], b: [number, number]) => void) {
-  const p: [number, number][] = [], edge: boolean[] = [];
-  for (let k = 0; k < 4; k++) { const a = v[k], b = v[(k + 1) % 4], A = c[k], B = c[(k + 1) % 4]; if (a > 0.5) { p.push(A); edge.push(false); } if (a > 0.5 !== b > 0.5) { const s = (0.5 - a) / (b - a); p.push([A[0] + (B[0] - A[0]) * s, A[1] + (B[1] - A[1]) * s]); edge.push(true); } }
-  if (p.length < 3) return; area(p); p.forEach((q, k) => { const n = (k + 1) % p.length; if (edge[k] && edge[n]) line(q, p[n]); });
-}
-
-export function terrain(m: MapData): Terrain {
-  const { w, h, cell, bounds } = m, N = w * h, d = bytes(m.density), mask = floorMask(d, w, h), given = m.height ? new Int16Array(bytes(m.height).buffer) : new Int16Array(N);
-  const blur = (l: ArrayLike<number>, r: number) => { let a = Float32Array.from(l); for (const [dx, dy] of [[1, 0], [0, 1]]) { const o = new Float32Array(N); for (let n = 0; n < N; n++) { const i = n % w, j = Math.floor(n / w); let s = 0; for (let k = -r; k <= r; k++) { const x = Math.max(0, Math.min(w - 1, i + dx * k)), y = Math.max(0, Math.min(h - 1, j + dy * k)); s += a[y * w + x]; } o[n] = s / (2 * r + 1); } a = o; } return a; };
-  // Heights spread outward from the floor, so that a wall standing beside it knows where to start.
-  const H = Float32Array.from(given), far = new Int16Array(N).fill(-1); let wave: number[] = []; for (let n = 0; n < N; n++) if (d[n]) { far[n] = 0; wave.push(n); }
-  const step = (n: number, go: (q: number) => void) => { const i = n % w, j = Math.floor(n / w); if (i) go(n - 1); if (i < w - 1) go(n + 1); if (j) go(n - w); if (j < h - 1) go(n + w); };
-  for (let r = 1; wave.length; r++) { const next = new Map<number, [number, number]>(); for (const n of wave) step(n, q => { if (far[q] < 0) { const s = next.get(q) ?? [0, 0]; s[0] += H[n]; s[1]++; next.set(q, s); } }); for (const [q, [s, k]] of next) { far[q] = r; H[q] = s / k; } wave = [...next.keys()]; }
-  // Even out what is nearly level, keep every real step.
-  for (let round = 0; round < 2; round++) { const o = H.slice(); for (let n = 0; n < N; n++) { let s = H[n], k = 1; step(n, q => { if (Math.abs(H[q] - H[n]) < 45) { s += H[q]; k++; } }); o[n] = s / k; } H.set(o); }
-  // Outside: what can be reached from the border of the picture without crossing the floor. Everything else that is no floor is a pillar or a building.
-  const out = new Uint8Array(N); let q: number[] = []; for (let n = 0; n < N; n++) if ((n % w === 0 || n % w === w - 1 || n < w || n >= N - w) && !mask[n]) { out[n] = 1; q.push(n); } while (q.length) { const l: number[] = []; for (const n of q) step(n, k => { if (!out[k] && !mask[k]) { out[k] = 1; l.push(k); } }); q = l; }
-  const f = blur(mask, 1), solid = blur(Uint8Array.from({ length: N }, (_, n) => +(!out[n] || far[n] <= RIM)), 2), shade = blur(mask, 3), T = blur(H, 4).map(v => v + WALL);
-  const at = (l: ArrayLike<number>, x: number, y: number) => { const i = Math.max(0, Math.min(w - 2, Math.floor(x))), j = Math.max(0, Math.min(h - 2, Math.floor(y))), a = Math.max(0, Math.min(1, x - i)), b = Math.max(0, Math.min(1, y - j)), n = j * w + i; return (l[n] * (1 - a) + l[n + 1] * a) * (1 - b) + (l[n + w] * (1 - a) + l[n + w + 1] * a) * b; };
-  let low = Infinity, high = -Infinity; for (let n = 0; n < N; n++) if (d[n]) { low = Math.min(low, H[n]); high = Math.max(high, H[n]); } if (low > high) low = high = 0;
-  const floor: Mesh = { at: [], tint: [] }, walls: Mesh = { at: [], tint: [] }, top: Mesh = { at: [], tint: [] }, edges: number[] = [], base = low - 400, roof = (x: number, y: number) => Math.max(at(T, x, y), at(H, x, y) + 120);
-  const fan = (to: Mesh, p: [number, number][], z: (x: number, y: number) => number, tint: (x: number, y: number) => number) => { for (let k = 1; k + 1 < p.length; k++) for (const c of [p[0], p[k], p[k + 1]]) { to.at.push(c[0], c[1], z(...c)); to.tint.push(tint(...c)); } };
-  /** An upright face from a to b; the side it is seen from is on its left. */
-  const face = (a: [number, number], b: [number, number], up: (x: number, y: number) => number, down: (x: number, y: number) => number) => { const c = [[...a, down(...a)], [...b, down(...b)], [...b, up(...b)], [...a, up(...a)]]; for (const k of [0, 1, 2, 0, 2, 3]) { walls.at.push(...c[k]); walls.tint.push(k < 2 ? 0 : 1); } };
-  for (let j = 0; j < h - 1; j++) for (let i = 0; i < w - 1; i++) {
-    const n = [j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i], c: [number, number][] = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-    if (n.some(k => f[k] > 0.5)) cut(n.map(k => f[k]), c, p => fan(floor, p, (x, y) => at(H, x, y), (x, y) => Math.min(1, Math.max(0, (at(shade, x, y) - 0.45) / 0.5)) * (0.75 + 0.25 * at(d, x, y) / 255)), (a, b) => { face(a, b, roof, (x, y) => at(H, x, y) - 5); edges.push(...a, roof(...a), ...b, roof(...b), ...a, at(H, ...a) + 3, ...b, at(H, ...b) + 3); });
-    if (n.some(k => solid[k] > 0.5 && f[k] < 0.5)) cut(n.map(k => Math.min(1 - f[k], solid[k])), c, p => fan(top, p, roof, () => 1), () => {});
-    if (n.some(k => solid[k] > 0.5) && n.some(k => solid[k] <= 0.5)) cut(n.map(k => solid[k]), c, () => {}, (a, b) => face(a, b, roof, () => base));
-  }
-  const sq = (x: number, y: number): [number, number] => [(x - bounds.min.x) / cell - 0.5, (y - bounds.min.y) / cell - 0.5];
-  return { low, high, floor, walls, top, edges, height: (x, y) => at(H, ...sq(x, y)), on: (x, y) => { const i = Math.floor((x - bounds.min.x) / cell), j = Math.floor((y - bounds.min.y) / cell); return i >= 0 && j >= 0 && i < w && j < h && !!mask[j * w + i]; } };
+export function terrain(m: Pick<MapData, 'map' | 'shape'>): Terrain {
+  const s = m.shape; if (!s) throw new Error(`No measured shape for ${m.map}: node prep/shape.ts ${m.map}`); const { w, h, cell } = s, { H, at, height } = ground(s), N = w * h, near = new Int32Array(N).fill(-1); let wave: number[] = [], low = Infinity, high = -Infinity;
+  for (let n = 0; n < N; n++) if (H[n]) { near[n] = n; wave.push(n); low = Math.min(low, H[n] - 10000); high = Math.max(high, H[n] - 10000); }
+  while (wave.length) { const o: number[] = []; for (const n of wave) { const i = n % w; for (const q of [i ? n - 1 : -1, i < w - 1 ? n + 1 : -1, n - w, n + w]) if (q >= 0 && q < N && near[q] < 0) { near[q] = near[n]; o.push(q); } } wave = o; }
+  // The cut, on squares of a metre: the highest floor within two of them, evened out.
+  const W = Math.ceil((w * cell) / 100) + 1, D = Math.ceil((h * cell) / 100) + 1; let R = new Float32Array(W * D).fill(-Infinity); const spread = (l: Float32Array, r: number, of: (v: number[]) => number) => Float32Array.from(l, (_, n) => { const i = n % W, j = Math.floor(n / W), v: number[] = []; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (i + a >= 0 && j + b >= 0 && i + a < W && j + b < D && a * a + b * b <= r * r + 1) v.push(l[(j + b) * W + i + a]); return of(v); });
+  for (let n = 0; n < N; n++) { const z = H[near[n]] - 10000, k = Math.floor((Math.floor(n / w) * cell) / 100) * W + Math.floor(((n % w) * cell) / 100); R[k] = Math.max(R[k], z); } R = R.map(v => (v > -Infinity ? v : low)); R = spread(R, 2, v => Math.max(...v)); for (let r = 0; r < 2; r++) R = spread(R, 1, v => v.reduce((a, b) => a + b, 0) / v.length);
+  const sq = (x: number, y: number) => Math.max(0, Math.min(h - 1, Math.floor((y - s.y) / cell))) * w + Math.max(0, Math.min(w - 1, Math.floor((x - s.x) / cell)));
+  return {
+    shape: s, low, high, on: (x, y) => at(Math.floor((x - s.x) / cell), Math.floor((y - s.y) / cell)) != null, height: (x, y) => height(x, y) ?? H[near[sq(x, y)]] - 10000,
+    roof: (x, y) => { const u = Math.max(0, Math.min(W - 1.001, (x - s.x) / 100 - 0.5)), v = Math.max(0, Math.min(D - 1.001, (y - s.y) / 100 - 0.5)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, n = j * W + i; return (R[n] * (1 - a) + R[n + 1] * a) * (1 - b) + (R[n + W] * (1 - a) + R[n + W + 1] * a) * b + CUT; },
+  };
 }
 
 export type Way = [x: number, y: number][];

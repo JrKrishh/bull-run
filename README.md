@@ -6,7 +6,7 @@
 
 Pick your team, the opponent and the map at the top; every page follows that one choice. The first page is the short version: what sets this opponent apart, in up to four numbers, and one thing to do in each part of the round. Behind it is the plan in four parts: when they attack, when you attack, after the plant, and what they can read in *you*.
 
-The menu has four places. **Game plan** says what to do. **Call the match** tests the app on a match that was already played. **Scout** is the evidence: Players, Playbook, All rounds, Where are they? **Practice** is for learning the reads yourself, and starts with one button.
+The menu has four places. **Game plan** says what to do. **Call the match** tests the app on a match that was already played. **Scout** is the evidence: Players, Spots, Playbook, All rounds, Where are they? **Practice** is for learning the reads yourself, and starts with one button.
 
 1. **What they will probably do.** Every habit is a forecast for the **next** match, not a count of the past: where their early utility sends them, which way they come in, how soon they hit, who holds the Operator, where each defender sets up, who throws the first smoke and from where.
 2. **What works against it.** Before the strategist may recommend anything, that advice was measured on every round in the data, and had to hold in the early matches *and* again in the later ones. Of 26 common pieces of advice, 9 held up. The other 17 are listed as not proven or thrown out, and the strategist may not recommend the ones that were thrown out, such as faking first, splitting, hitting fast, pushing up, moving people early, or hitting the site they lose most.
@@ -25,6 +25,15 @@ The menu has four places. **Game plan** says what to do. **Call the match** test
 No model installed? The plan still works: the same evidence written out in plain words, and questions find the evidence without AI.
 
 **Players** shows both teams on one map, five at once or one by one: where they set up, where their crosshair points and how far, which areas they peek, where they stand for each smoke and when it goes up, their way into each site, and where they hold as a site is hit and after the plant. Every spot is numbered on the map and opens its real rounds. "Movement and guns" has the rest: where they go next, where they die, how they do with each gun, and the team's strategies. **Practice** turns the opponent's rounds into drills for players who want to learn the reads, with spaced repetition, a model to beat, a before-and-after test and a coach board.
+
+**Spots** shows the places that matter on the map, for the opponent, for your own team or for all teams, each with how often it was used, by whom, and the real rounds:
+
+- **Camp spots**: where players stay for five seconds or more, on defense and after the plant. The floor they can see from there lights up.
+- **Hiding spots**: camp spots that you see only from six metres or less as you walk up.
+- **Blind spots**: floor where the other side stands and you see them late, in red, and the places kills came from while the victim was walking the other way.
+- **Blind peeks**: where players walked out into somebody who stood still and waited, how often with nothing thrown first, and who won.
+
+"Stand here" puts you in the spot, with the walls around you. "See it walking in" puts you where many first saw it.
 
 **Playbook** opens with their **set plays**: two or more abilities that a team throws together, from the same spots at the same time, in the opening of round after round. Each play is drawn step by step on the map, with a clock you can run and where their five stood in the rounds it was used. Beside it: how often, how often other teams do the same, what to expect next match, how often the rest followed once the first two were out, where it went, which agents it needs, and the real rounds. Look at your own team there too: that is what the opponent can prepare for.
 
@@ -76,12 +85,25 @@ Set `STL_DATA_DIR` if the data lives elsewhere. `npm run prep` also downloads th
 | "Which site" pause | About 12 s before the plant, always before three living attackers are within 18 m of the site, never before 0:05. Only rounds with a plant are used. |
 | Operator answer | Where the defending team's Operator holder got their first kill or died, in the first 45 s; otherwise where they stood at 0:20. |
 | Callout names, site letters | The callout table, matched to GRID coordinates (they share the game's coordinate frame). |
-| Map floor | Every position, cast and kill on that map across all 857 series, drawn as a density raster. |
-| Floor height in 3D | The middle height of the abilities used on each spot (the supplement has the caster's exact height). One height per spot, so where two floors lie on top of each other only one is drawn. Walls stand wherever nobody has ever stood; their height is made up. A map with few matches (Summit has three) has gaps in its floor. |
+| Walls and floor | Measured, not copied: a player is 84 cm wide, so a wall stands 42 cm beyond the last place anybody's middle ever was, across all 857 series. A map with few matches (Summit has three) has gaps in its floor. |
+| Heights, ramps, boxes | The ability supplement has the exact height of every caster; only those with their feet on the ground count. Small raised places are drawn as boxes. An island nobody can walk through is low cover if shots that hit went over it. One height per place, so where two floors lie on top of each other only one is drawn. **Not in the data**: roofs, doors, windows and how high a wall is. Walls are cut off a little above head height. |
+| What can be seen from a spot | Eyes 1.5 m up on that measured map, walls all the way up, boxes and ledges as high as they are. |
 | Aim direction | The line from shooter to victim at the first hit of each gun fight, and the caster's view at each ability. GRID has no continuous aim. |
 | Gun record | Fights that ended in a kill, with the gun each player last hit someone with that round (else the one they bought: GRID logs no gun pickups). |
 | Way into a site | The callout most attackers near the site had been at six seconds before the hit. |
 | Strategy names | Plain rules in `prep/strategy.ts` on positions and utility: fast hit, execute, late execute, split, fake or rotate, no site hit. |
+
+## Is the map right?
+
+`prep/mapcheck.ts` holds the measured map against the matches, all 13 maps:
+
+| Check | Result |
+|---|---|
+| Map from the first 70% of the matches, players in the rest | 99.91% of 3.6 million later positions are on its floor; 98% of the heights are within 30 cm |
+| Real gun hits, shooter to target | 93% have a clear line, against 56% for players the same distance apart who were not in a fight. Positions trail a moving player, so the line may shift by up to 1.6 m |
+| Fights at hiding spots | Half of them are closer than 10.5 m (1,572 fights); at camp spots seen from more than 9 m away, 25 m (1,284 fights) |
+
+Summit is the exception: with three matches its floor is not complete, and one later position in four falls beside it.
 
 ## Past rates fade, so we forecast the next match
 

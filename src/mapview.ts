@@ -1,9 +1,9 @@
-// Top-down map drawn only from data: the floor is everywhere pros were seen standing (no Riot artwork),
+// Top-down map drawn only from data: the shape measured from where pros stood (prep/shape.ts, no Riot artwork),
 // oriented like the in-game minimap, with callout names placed from the community callout table. In 3D (src/stage.ts) the same
 // calls draw on a clear layer over the scene, and players become figures: a screen does not need to know which it is.
 import type { MapData } from './data.ts';
 import type { Peg, Stage } from './stage.ts';
-import { floorMask, walker, type Way } from './terrain.ts';
+import { walker, type Way } from './terrain.ts';
 
 export const COLORS = {
   bg: '#0b1016', floor: '#1b2530', floorHot: '#243444', edge: '#5b7186', label: '#7f93a7', site: '#e8eef5',
@@ -16,7 +16,7 @@ const floors = new Map<string, HTMLCanvasElement>();
 let stage: Stage | null = null, turn: MapView | null = null, deep = localStorage.getItem('map3d') !== 'off';
 
 /** A player on the map. id: the same from picture to picture, so that the figure can walk; t: round clock, ms; aim: where they look, radians; shot: ms since they fired. */
-export interface DotOpts { r?: number; ring?: string; dim?: boolean; alpha?: number; id?: string; t?: number; aim?: number | null; shot?: number }
+export interface DotOpts { r?: number; ring?: string; dim?: boolean; alpha?: number; id?: string; t?: number; aim?: number | null; shot?: number; fixed?: boolean }   // fixed: a click does not follow them
 
 export class MapView {
   readonly canvas: HTMLCanvasElement;
@@ -35,7 +35,7 @@ export class MapView {
   constructor(canvas: HTMLCanvasElement, m: MapData) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d')!; this.m = m;
     const box = canvas.parentElement!; box.querySelector('.dims')?.remove(); this.buttons = document.createElement('div'); this.buttons.className = 'dims'; this.buttons.innerHTML = '<button data-d="2">2D</button><button data-d="3" title="Drag to turn the map, scroll to zoom. Where a click means something else, turn it with the right button.">3D</button><button data-d="home" title="Show the whole map again">Reset view</button><small>Click a player to follow them</small>'; box.append(this.buttons);
-    this.buttons.onclick = e => { const d = (e.target as HTMLElement).dataset.d; if (!d) return; if (d === 'home') { this.follow = null; this.stage?.home(); this.redraw?.(); return; } deep = d === '3'; localStorage.setItem('map3d', deep ? 'on' : 'off'); void this.lift(); };
+    this.buttons.onclick = e => { const d = (e.target as HTMLElement).dataset.d; if (!d) return; if (d === 'home') { this.follow = null; if (this.standing) void this.stand(null); this.stage?.home(); this.redraw?.(); return; } if (d === '2' && this.standing) { this.standing = false; this.stage?.eye(null); } deep = d === '3'; localStorage.setItem('map3d', deep ? 'on' : 'off'); void this.lift(); };
     let down = [0, 0]; canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
     canvas.addEventListener('click', e => {
       if (!this.stage || canvas.classList.contains('picking') || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return; const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -47,7 +47,7 @@ export class MapView {
   /** Into 3D or back to flat, as picked. Without WebGL it stays flat. */
   private async lift() {
     if (deep) try {
-      const { Stage } = await import('./stage.ts'); if (!this.canvas.isConnected || !deep) return; stage ??= new Stage(() => turn?.redraw?.()); turn = this; this.stage = stage; stage.mount(this.canvas, this.m, (x, y) => this.uv(x, y));
+      const { Stage } = await import('./stage.ts'); if (!this.canvas.isConnected || !deep) return; stage ??= new Stage(() => turn?.redraw?.()); turn = this; this.stage = stage; stage.mount(this.canvas, this.m, (x, y) => this.uv(x, y)); if (this.tint) stage.mark(this.tint.l, this.tint.color);
     } catch (e) { console.warn('No 3D here:', e); deep = false; }
     if (!deep && this.stage) { this.stage.canvas.remove(); this.stage.controls?.dispose(); this.stage = null; turn = null; }
     this.buttons.dataset.on = deep ? '3' : '2'; this.fit(); this.redraw?.();
@@ -84,75 +84,46 @@ export class MapView {
     const r = this.canvas.getBoundingClientRect();
     this.canvas.width = Math.max(1, Math.round(r.width * dpr)); this.canvas.height = Math.max(1, Math.round(r.height * dpr));
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0); this.stage?.fit(); this.buttons.style.top = `${this.canvas.offsetTop + this.canvas.offsetHeight - 40}px`;
-    // Extent of the walkable cells and the named places in uv.
-    const { w, h, cell, bounds } = this.m, d = this.densityBytes();
+    // How far the floor and the named places reach, in uv.
     let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (d[j * w + i]) {
-      const [u, v] = this.uv(bounds.min.x + (i + 0.5) * cell, bounds.min.y + (j + 0.5) * cell);
-      u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v);
-    }
+    for (const p of this.m.shape!.outline.flat()) { const [u, v] = this.uv(...p); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
     for (const c of this.m.callouts) { const [u, v] = this.uv(c.x, c.y); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }   // a map with few matches has little floor
     const pad = 0.04 * Math.max(u1 - u0, v1 - v0);
     this.uMin = u0 - pad; this.vMin = v0 - pad; this.uSpan = u1 - u0 + 2 * pad; this.vSpan = v1 - v0 + 2 * pad;
     this.scale = Math.min(r.width / this.uSpan, r.height / this.vSpan);
     this.ox = (r.width - this.uSpan * this.scale) / 2; this.oy = (r.height - this.vSpan * this.scale) / 2;
-    this.floor = null;
+    this.floor = this.tinted = null;
   }
 
-  private bytes: Uint8Array | null = null;
-  densityBytes(): Uint8Array {
-    if (!this.bytes) { const s = atob(this.m.density); this.bytes = Uint8Array.from(s, c => c.charCodeAt(0)); }
-    return this.bytes;
-  }
-
-  /** Paint the floor once into an offscreen canvas at display resolution. */
+  /** Paint the floor once into an offscreen canvas at display resolution: the measured shape, higher ground lighter, boxes and walls as they stand. */
   private buildFloor() {
-    const { w, h, cell, bounds } = this.m, d = this.densityBytes();
-    const key = `${this.m.map} ${this.canvas.width}x${this.canvas.height}`, ready = floors.get(key);
-    if (ready) { this.floor = ready; return; }
-    // 1. Mask with a 1-cell closing so thin gaps between samples fill in.
-    const mask = floorMask(d, w, h);
-    // 2. Draw cells in screen space onto a canvas, blur, then threshold into floor + edge.
-    const dpr = window.devicePixelRatio || 1, W = this.canvas.width, H = this.canvas.height;
-    const raw = document.createElement('canvas'); raw.width = W; raw.height = H;
-    const rc = raw.getContext('2d')!;
-    rc.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const cs = cell * this.pxPerM / 100 + 0.8;
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      if (!mask[j * w + i]) continue;
-      const [sx, sy] = this.toScreen(bounds.min.x + (i + 0.5) * cell, bounds.min.y + (j + 0.5) * cell);
-      const heat = d[j * w + i] / 255;
-      rc.fillStyle = `rgb(${Math.round(255 * heat)},0,0)`;
-      rc.fillRect(sx - cs / 2, sy - cs / 2, cs, cs);
-    }
-    const blurred = document.createElement('canvas'); blurred.width = W; blurred.height = H;
-    const bc = blurred.getContext('2d')!;
-    bc.filter = `blur(${Math.max(1, cs * 0.35 * dpr)}px)`; bc.drawImage(raw, 0, 0);
-    const src = bc.getImageData(0, 0, W, H), out = new ImageData(W, H);
-    const A = src.data, O = out.data;
-    const hex = (c: string) => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16));
-    const [fr, fg, fb] = hex(COLORS.floor), [hr, hg, hb] = hex(COLORS.floorHot), [er, eg, eb] = hex(COLORS.edge);
-    const inside = (k: number) => A[k * 4 + 3] > 110;
-    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
-      const k = y * W + x; if (!inside(k)) continue;
-      const edge = !inside(k - 1) || !inside(k + 1) || !inside(k - W) || !inside(k + W);
-      const o = k * 4, heat = Math.min(1, A[o] / Math.max(1, A[o + 3]) * 1.2);
-      if (edge) { O[o] = er; O[o + 1] = eg; O[o + 2] = eb; }
-      else { O[o] = fr + (hr - fr) * heat; O[o + 1] = fg + (hg - fg) * heat; O[o + 2] = fb + (hb - fb) * heat; }
-      O[o + 3] = 255;
-    }
-    const fc = document.createElement('canvas'); fc.width = W; fc.height = H;
-    fc.getContext('2d')!.putImageData(out, 0, 0);
-    this.floor = fc;
-    if (floors.size > 8) floors.clear();   // window resizes would pile them up
-    floors.set(key, fc);
+    const s = this.m.shape!, key = `${this.m.map} ${this.canvas.width}x${this.canvas.height}`, ready = floors.get(key); if (ready) { this.floor = ready; return; }
+    const o = document.createElement('canvas'); o.width = this.canvas.width; o.height = this.canvas.height; const c = o.getContext('2d')!, dpr = window.devicePixelRatio || 1; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.lineJoin = 'round';
+    const path = (rings: [number, number][][]) => { c.beginPath(); for (const l of rings) { l.forEach((p, k) => { const q = this.toScreen(...p); if (k) c.lineTo(...q); else c.moveTo(...q); }); c.closePath(); } }, zs = s.regions.flatMap(q => (q.z == null ? [] : [q.z])), low = Math.min(...zs), span = Math.max(100, Math.max(...zs) - low);
+    const tone = (z: number) => { const k = (z - low) / span; return `rgb(${27 + 34 * k},${37 + 40 * k},${48 + 46 * k})`; }; path(s.outline); c.fillStyle = tone(low + span * 0.45); c.fill('evenodd');
+    for (const q of [...s.regions].sort((a, b) => (a.z ?? 0) - (b.z ?? 0))) { const at = q.z ?? (q.plane ? q.plane[0] * q.rings[0][0][0] + q.plane[1] * q.rings[0][0][1] + q.plane[2] : low + span * 0.45); path(q.rings); c.fillStyle = q.k === 'box' ? '#6f6a4c' : tone(at); c.fill('evenodd'); if (q.k !== 'slope') { c.lineWidth = 1; c.strokeStyle = 'rgba(11,16,22,0.45)'; c.stroke(); } }
+    for (const q of s.solids) { path([q.ring]); c.fillStyle = q.top == null ? '#0b1016' : '#6f6a4c'; c.fill(); c.lineWidth = 1; c.strokeStyle = COLORS.edge; c.stroke(); } path(s.outline); c.lineWidth = 1.4; c.strokeStyle = COLORS.edge; c.stroke(); path((s.sites ?? []).map(q => q.ring)); c.strokeStyle = 'rgba(224,208,140,0.55)'; c.stroke();
+    this.floor = o; if (floors.size > 8) floors.clear();   // window resizes would pile them up
+    floors.set(key, o);
   }
+
+  private tint: { l: Uint8Array; color: string } | null = null; private tinted: HTMLCanvasElement | null = null;
+  /** Colour the floor, square by square of the measured shape (0 to 255), or take the colour off again. */
+  mark(l: Uint8Array | null, color = '#fff') { this.tint = l && { l, color }; this.tinted = null; this.stage?.mark(l, color); }
+  private paintTint() {
+    const s = this.m.shape!, o = document.createElement('canvas'); o.width = this.canvas.width; o.height = this.canvas.height; const c = o.getContext('2d')!, dpr = window.devicePixelRatio || 1; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.fillStyle = this.tint!.color; const size = (s.cell * this.pxPerM) / 100 + 0.6;
+    for (let n = 0; n < s.w * s.h; n++) if (this.tint!.l[n]) { const [x, y] = this.toScreen(s.x + ((n % s.w) + 0.5) * s.cell, s.y + (Math.floor(n / s.w) + 0.5) * s.cell); c.globalAlpha = this.tint!.l[n] / 255; c.fillRect(x - size / 2, y - size / 2, size, size); } this.tinted = o;
+  }
+  /** Is somebody standing on the map, looking around? */
+  standing = false;
+  /** Stand on a spot and look that way, walls around you; null: back to the view from above. The flat map turns into the 3D one for it. */
+  async stand(at: { x: number; y: number; aim: number } | null) { if (at && !this.stage) { deep = true; await this.lift(); } if (!this.stage) return; this.standing = !!at; this.stage.eye(at); this.canvas.style.cursor = at ? 'grab' : ''; this.redraw?.(); }
 
   drawBase(opts: { labels?: boolean } = {}) {
     const c = this.ctx, r = this.canvas.getBoundingClientRect();
     if (this.stage) {   // the figures of this picture come from the calls that follow; the scene is drawn once they are done
       const s = this.stage; c.clearRect(0, 0, r.width, r.height); this.nth = 0; this.seen = []; s.follow(this.follow); s.begin(); if (!this.due) { this.due = true; queueMicrotask(() => { this.due = false; this.buttons.classList.toggle('play', this.seen.length > 0 && !this.canvas.classList.contains('picking')); if (this.stage) s.render(); }); }
-    } else { c.fillStyle = COLORS.bg; c.fillRect(0, 0, r.width, r.height); if (!this.floor) this.buildFloor(); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.floor!, 0, 0); c.restore(); }
+    } else { c.fillStyle = COLORS.bg; c.fillRect(0, 0, r.width, r.height); if (!this.floor) this.buildFloor(); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(this.floor!, 0, 0); if (this.tint) { if (!this.tinted) this.paintTint(); c.globalAlpha = 0.55; c.drawImage(this.tinted!, 0, 0); } c.restore(); }
     if (opts.labels === false) return;
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const co of this.m.callouts) {
@@ -172,7 +143,7 @@ export class MapView {
     if (this.stage) {
       const alpha = opts.alpha ?? (opts.dim ? 0.6 : 1), tall = this.stage.figure(opts.id ?? `n${this.nth++}`, x, y, { color, alpha, t: opts.t ?? 0, aim: opts.aim, shot: opts.shot, ring: !!opts.ring });
       if (this.stage.ready) {
-        if (opts.id && label) { const [mx, my] = this.stage.screen(x, y, tall / 2); this.seen.push({ id: opts.id, x: mx, y: my }); }
+        if (opts.id && label && !opts.fixed) { const [mx, my] = this.stage.screen(x, y, tall / 2); this.seen.push({ id: opts.id, x: mx, y: my }); }
         if (!label) { c.globalAlpha = 1; return; } const [tx, ty] = this.stage.screen(x, y, tall), y0 = ty - 9; c.globalAlpha = alpha; c.font = '700 10px Bahnschrift, "Segoe UI", sans-serif'; const wide = c.measureText(label).width + 9;
         c.fillStyle = color; c.beginPath(); c.roundRect(tx - wide / 2, y0 - 7, wide, 14, 4); c.fill(); if (opts.ring) { c.lineWidth = 2; c.strokeStyle = opts.ring; c.stroke(); } c.fillStyle = '#0b1016'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, tx, y0 + 0.5); c.globalAlpha = 1; return;
       }

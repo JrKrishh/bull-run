@@ -91,7 +91,7 @@ export async function showFinder(): Promise<void> {
   };
 
   // ---------- Putting players down ----------
-  const den = view.densityBytes(), floor = (x: number, y: number) => { const i = Math.floor((x - map.bounds.min.x) / map.cell), j = Math.floor((y - map.bounds.min.y) / map.cell); for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (den[(j + b) * map.w + i + a] && i + a >= 0 && i + a < map.w) return true; return false; };
+  const den = Uint8Array.from(atob(map.density), c => c.charCodeAt(0)), floor = (x: number, y: number) => { const i = Math.floor((x - map.bounds.min.x) / map.cell), j = Math.floor((y - map.bounds.min.y) / map.cell); for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (den[(j + b) * map.w + i + a] && i + a >= 0 && i + a < map.w) return true; return false; };
   let held = -1, moved = false, due = 0;
   const where = (e: PointerEvent): [number, number] => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   canvas.onpointerdown = e => {

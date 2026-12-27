@@ -1,4 +1,4 @@
-// Full prep: extract every VALORANT series (in parallel, cached), then build maps, habits and decks.
+// Full prep: extract every VALORANT series (in parallel, cached), then build maps, habits and decks, measure the maps and find their spots.
 // Usage: node prep/build.ts [--quick] [--extract-only | --aggregate-only] [--jobs 6]
 // --quick reads only the events Cloud9 played in: everything works, with fewer teams and a less experienced model.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } from 'node:fs';
@@ -58,4 +58,6 @@ async function fetchCallouts() {
 }
 
 if (!args.includes('--aggregate-only')) { await extractAll(); missing(); }
-if (!args.includes('--extract-only')) { await fetchCallouts(); await aggregate(OUT); }
+/** On their own, because they need more memory than Node gives a program by itself. */
+const step = (file: string) => new Promise<void>((ok, no) => spawn(process.execPath, ['--max-old-space-size=8000', file], { stdio: 'inherit' }).on('close', c => (c ? no(new Error(`${file} failed`)) : ok())));
+if (!args.includes('--extract-only')) { await fetchCallouts(); await aggregate(OUT); await step('prep/shape.ts'); await step('prep/nooks.ts'); }

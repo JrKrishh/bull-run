@@ -6,7 +6,9 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { MapData } from './data.ts';
-import { terrain, type Mesh, type Terrain } from './terrain.ts';
+import { coat, type Coat } from './paint.ts';
+import { relief, shade } from './relief.ts';
+import { terrain, type Terrain } from './terrain.ts';
 
 /** What a figure is doing. t: round clock (ms), so that a paused round stands still; aim: where they look (radians on the map); fell: ms since they died; shot: ms since they fired. */
 export interface Pose { color: string; alpha: number; t: number; aim?: number | null; fell?: number; shot?: number; ring?: boolean }
@@ -19,7 +21,7 @@ interface Figure { root: THREE.Object3D; body: THREE.Object3D; mixer: THREE.Anim
 /** Metres a second at which each clip's feet hold the ground. */
 const PACE = { walk: 1.5, jog: 3.6, sprint: 6 }, FIGURE = 46;   // px: a figure is never drawn smaller (less on a phone)
 
-const hex = (c: string) => new THREE.Color(c), LOW = hex('#2b3f55'), HIGH = hex('#6d8dab'), NOOK = hex('#131d28'), ROCK = hex('#2a3a4b'), FOOT = hex('#141f2a'), TOP = hex('#1b2733'), PALE = hex('#48607a');
+const hex = (c: string) => new THREE.Color(c), PALE = hex('#48607a');
 
 const TILT = 0.93;
 /** Put the camera as close as it can be with all these points of a map in the picture, and say where it looks. */
@@ -32,8 +34,8 @@ export function whole(camera: THREE.PerspectiveCamera, points: THREE.Vector3[]):
 
 export class Stage {
   readonly canvas = document.createElement('canvas'); readonly camera = new THREE.PerspectiveCamera(32, 1, 1, 1400); map: Terrain; controls: OrbitControls | null = null;
-  private gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' }); private scene = new THREE.Scene(); private land = new THREE.Group(); private sun = new THREE.DirectionalLight('#ffffff', 2.6);
-  private lands = new Map<string, { t: Terrain; g: THREE.Group }>(); private model: GLTF | null = null; private clips = new Map<Clip, THREE.AnimationClip>(); private crew = new Map<string, Figure>(); private paint = new Map<string, THREE.MeshLambertMaterial>(); private m!: MapData; private over: HTMLCanvasElement | null = null; private wide = 1; private high = 1; private ray = new THREE.Raycaster(); private v = new THREE.Vector3();
+  private gl = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: true, powerPreference: 'high-performance' }); private scene = new THREE.Scene(); private land = new THREE.Group(); private sun = new THREE.DirectionalLight('#fff1dc', 2.8);
+  private lands = new Map<string, { t: Terrain; g: THREE.Group; c: Coat }>(); private model: GLTF | null = null; private clips = new Map<Clip, THREE.AnimationClip>(); private crew = new Map<string, Figure>(); private paint = new Map<string, THREE.MeshLambertMaterial>(); private m!: MapData; private over: HTMLCanvasElement | null = null; private wide = 1; private high = 1; private ray = new THREE.Raycaster(); private v = new THREE.Vector3();
   private u0 = 0; private v0 = 0; private per = 100; private uv: (x: number, y: number) => [number, number] = () => [0, 0]; private points: THREE.Vector3[] = []; private near: string | null = null; private hands = false;
 
   private readonly redraw: () => void;
@@ -41,7 +43,7 @@ export class Stage {
   constructor(redraw: () => void) {
     this.redraw = redraw; this.map = null!; this.gl.setClearColor('#0b1016'); this.gl.shadowMap.enabled = true; this.gl.shadowMap.type = THREE.PCFShadowMap; this.gl.shadowMap.autoUpdate = false;
     this.sun.position.set(-60, 110, -45); this.sun.castShadow = true; this.sun.shadow.mapSize.set(2048, 2048); this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.25; Object.assign(this.sun.shadow.camera, { left: -110, right: 110, top: 110, bottom: -110, near: 1, far: 320 });
-    this.scene.add(this.land, this.sun, this.sun.target, new THREE.HemisphereLight('#c6dcf4', '#33455a', 1.7));
+    this.scene.add(this.land, this.sun, this.sun.target, new THREE.HemisphereLight('#d3e2f2', '#4a5563', 2));
     new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}figure.glb`).then(g => {
       for (const [k, [name, part]] of Object.entries(CLIPS) as [Clip, (typeof CLIPS)[Clip]][]) { const c = g.animations.find(a => a.name === name)!; this.clips.set(k, new THREE.AnimationClip(k, c.duration, c.tracks.filter(t => part === 'all' || LEG.test(t.name) === (part === 'legs')))); }
       this.model = g; this.redraw();
@@ -53,7 +55,7 @@ export class Stage {
     this.over = over; this.uv = uv; this.per = m.view ? 1 / (Math.abs(m.view.xMul) * 100) : 100; over.before(this.canvas); for (const k of this.crew.keys()) this.drop(k); this.near = null;
     this.controls?.dispose(); const c = (this.controls = new OrbitControls(this.camera, over)); c.enableDamping = false; c.maxPolarAngle = 1.35; c.minDistance = 8; c.maxDistance = 900; c.zoomToCursor = true; c.addEventListener('change', () => { this.camera.updateMatrixWorld(); this.redraw(); });   // the layer above is drawn first and needs the new view
     c.addEventListener('start', () => { this.hands = true; }); over.style.touchAction = over.classList.contains('picking') ? 'none' : 'pan-y';   // a finger moving up or down still scrolls the page
-    over.addEventListener('pointerdown', this.grab, { capture: true }); this.m = m; this.build(); this.fit(); this.home();
+    over.addEventListener('pointerdown', this.grab, { capture: true }); for (const k of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel'] as const) over.addEventListener(k, this.turnHead); this.me = null; this.gl.setClearColor('#0b1016'); this.camera.fov = 32; this.camera.near = 1; for (const l of this.lands.values()) { l.c.tall.value = 0; l.c.mark(null, '#000'); } this.m = m; this.build(); this.fit(); this.home();
   }
   /** On a screen where a click means something else, the right button (or two fingers) turns the map. */
   private grab = () => { const c = this.controls, busy = this.over?.classList.contains('picking'); if (!c) return; c.mouseButtons.LEFT = busy ? null : THREE.MOUSE.ROTATE; c.mouseButtons.RIGHT = busy ? THREE.MOUSE.ROTATE : THREE.MOUSE.PAN; c.touches.ONE = busy ? null : THREE.TOUCH.ROTATE; c.touches.TWO = busy ? THREE.TOUCH.DOLLY_ROTATE : THREE.TOUCH.DOLLY_PAN; };
@@ -62,23 +64,20 @@ export class Stage {
   private put(x: number, y: number, up: number, out = this.v) { const [u, v] = this.uv(x, y); return out.set((u - this.u0) * this.per, up / 100, (v - this.v0) * this.per); }
 
   private build() {
-    const { m } = this, has = this.lands.get(m.map); let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity; const t = has?.t ?? terrain(m), sq = (x: number, y: number): [number, number] => [m.bounds.min.x + (x + 0.5) * m.cell, m.bounds.min.y + (y + 0.5) * m.cell];
-    const take = ([u, v]: [number, number]) => { u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }; for (let k = 0; k < t.floor.at.length; k += 9) take(this.uv(...sq(t.floor.at[k], t.floor.at[k + 1]))); for (const c of m.callouts) take(this.uv(c.x, c.y));
-    this.u0 = (u0 + u1) / 2; this.v0 = (v0 + v1) / 2; this.map = t;
-    this.points = m.callouts.map(c => this.put(c.x, c.y, t.height(c.x, c.y), new THREE.Vector3())); for (let k = 0; k < t.edges.length; k += 3 * 53) this.points.push(this.put(...sq(t.edges[k], t.edges[k + 1]), t.edges[k + 2], new THREE.Vector3()));
-    let g = has?.g; if (!g) {
-      g = new THREE.Group(); const flip = (() => { const a = this.put(0, 0, 0, new THREE.Vector3()), b = this.put(100, 0, 0, new THREE.Vector3()), c = this.put(0, 100, 0, new THREE.Vector3()); return (b.x - a.x) * (c.z - a.z) - (b.z - a.z) * (c.x - a.x) > 0; })(), span = Math.max(1, t.high - t.low);
-      const mesh = (s: Mesh, color: (k: number, z: number, out: THREE.Color) => void) => {
-        const n = s.tint.length, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), c = new THREE.Color(); for (let k = 0; k < n; k++) { const q = flip ? k - (k % 3) + [0, 2, 1][k % 3] : k; this.put(...sq(s.at[q * 3], s.at[q * 3 + 1]), s.at[q * 3 + 2]).toArray(pos, k * 3); color(s.tint[q], s.at[q * 3 + 2], c); c.toArray(col, k * 3); }
-        const b = new THREE.BufferGeometry(); b.setAttribute('position', new THREE.BufferAttribute(pos, 3)); b.setAttribute('color', new THREE.BufferAttribute(col, 3)); b.computeVertexNormals(); const o = new THREE.Mesh(b, new THREE.MeshLambertMaterial({ vertexColors: true })); o.castShadow = o.receiveShadow = true; g!.add(o);
-      };
-      mesh(t.floor, (k, z, c) => c.copy(NOOK).lerp(this.tone.copy(LOW).lerp(HIGH, (z - t.low) / span), 0.25 + 0.75 * k)); mesh(t.walls, (k, _, c) => c.copy(FOOT).lerp(ROCK, k).multiplyScalar(1.5)); mesh(t.top, (_, __, c) => c.copy(TOP));
-      const e = new Float32Array(t.edges.length); for (let k = 0; k < e.length; k += 3) this.put(...sq(t.edges[k], t.edges[k + 1]), t.edges[k + 2]).toArray(e, k); const lines = new THREE.BufferGeometry(); lines.setAttribute('position', new THREE.BufferAttribute(e, 3)); g.add(new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: '#7d9bb8', transparent: true, opacity: 0.42 })));
-      this.lands.set(m.map, { t, g });
+    const { m } = this, has = this.lands.get(m.map), t = has?.t ?? terrain(m); let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity; const rim = t.shape.hull.flat();
+    for (const [x, y] of [...rim, ...m.callouts.map(c => [c.x, c.y])]) { const [u, v] = this.uv(x, y); u0 = Math.min(u0, u); u1 = Math.max(u1, u); v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
+    this.u0 = (u0 + u1) / 2; this.v0 = (v0 + v1) / 2; this.map = t; const at = (x: number, y: number, z: number) => this.put(x, y, z, new THREE.Vector3());
+    this.points = [...m.callouts.map(c => at(c.x, c.y, t.height(c.x, c.y))), ...rim.map(([x, y]) => at(x, y, t.roof(x, y)))];
+    let g = has?.g, c = has?.c; if (!g || !c) {
+      const r = relief(t.shape, t.height, t.roof), b = new THREE.BufferGeometry(), set = (k: string, l: number[], n: number) => b.setAttribute(k, new THREE.BufferAttribute(new Float32Array(l), n)); set('position', r.at, 3); set('kind', r.kind, 1); set('side', r.side, 3); b.computeVertexNormals();
+      c = coat(m.map, shade(t.shape), t.shape, t.low, t.high); g = new THREE.Group(); const o = new THREE.Mesh(b, c.material), lines = new THREE.BufferGeometry(); o.castShadow = o.receiveShadow = true; lines.setAttribute('position', new THREE.BufferAttribute(new Float32Array(r.edges), 3)); g.add(o, new THREE.LineSegments(lines, new THREE.LineBasicMaterial({ color: '#dfe9f2', transparent: true, opacity: 0.34 })));
+      for (const [x, y, from, to] of t.shape.ropes ?? []) { const q = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, to - from, 8).rotateX(Math.PI / 2), new THREE.MeshLambertMaterial({ color: '#d9c48a' })); q.position.set(x, y, (from + to) / 2); q.castShadow = true; g.add(q); }
+      this.lands.set(m.map, { t, g, c });
     }
+    // The geometry stays in map centimetres; this turns it like the minimap.
+    const zero = at(0, 0, 0), side = [at(100, 0, 0), at(0, 100, 0), at(0, 0, 100)].map(v => v.sub(zero).multiplyScalar(0.01)); g.matrixAutoUpdate = false; g.matrix.makeBasis(side[0], side[1], side[2]).setPosition(zero); g.matrixWorldNeedsUpdate = true;
     this.land.clear(); this.land.add(g); this.gl.shadowMap.needsUpdate = true;
   }
-  private tone = new THREE.Color();
 
   fit() { if (!this.over) return; const r = this.over.getBoundingClientRect(); this.wide = Math.max(1, r.width); this.high = Math.max(1, r.height); this.gl.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1)); this.gl.setSize(this.wide, this.high, false); this.camera.aspect = this.wide / this.high; this.camera.updateProjectionMatrix(); }
   /** The whole map, tilted. */
@@ -95,6 +94,19 @@ export class Stage {
     const q = this.trip; if (!q) return; if (this.hands) { this.trip = null; return; } const k = Math.min(1, (performance.now() - q.at) / q.ms), e = k * k * (3 - 2 * k), see = this.controls!.target;
     this.camera.position.lerpVectors(q.from, q.to, e); see.lerpVectors(q.see, q.then, e); this.camera.lookAt(see); this.camera.updateMatrixWorld(); if (k === 1) this.trip = null;
   }
+
+  /** Colour the floor, square by square of the measured shape. */
+  mark(l: Uint8Array | null, color: string) { this.lands.get(this.m.map)?.c.mark(l, color); }
+  private me: { x: number; y: number; yaw: number; pitch: number; pos: THREE.Vector3; see: THREE.Vector3; from: [number, number] | null } | null = null;
+  /** Stand on a spot, eyes 1.5 m up, walls as high as they would be, and look that way (radians on the map); a drag turns the head. Null: back to the view from above. */
+  eye(at: { x: number; y: number; aim: number } | null) {
+    const c = this.controls!, coat = this.lands.get(this.m.map)!.c, was = this.me; if (!at && !was) return; this.trip = null; this.near = null;
+    if (at) { const a = this.put(at.x, at.y, 0, new THREE.Vector3()), b = this.put(at.x + Math.cos(at.aim) * 100, at.y + Math.sin(at.aim) * 100, 0, new THREE.Vector3()); this.me = { x: at.x, y: at.y, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: -0.04, pos: was?.pos ?? this.camera.position.clone(), see: was?.see ?? c.target.clone(), from: null }; this.gaze(); }
+    else { this.me = null; this.camera.position.copy(was!.pos); c.target.copy(was!.see); this.camera.lookAt(c.target); this.camera.updateMatrixWorld(); }
+    c.enabled = !at; coat.tall.value = at ? 330 : 0; this.gl.setClearColor(at ? '#6f8296' : '#0b1016'); this.camera.fov = at ? 74 : 32; this.camera.near = at ? 0.08 : 1; this.camera.updateProjectionMatrix();
+  }
+  private gaze() { const q = this.me!, p = this.put(q.x, q.y, this.map.height(q.x, q.y) + 150, this.camera.position); this.controls!.target.set(p.x + Math.sin(q.yaw) * Math.cos(q.pitch) * 8, p.y + Math.sin(q.pitch) * 8, p.z + Math.cos(q.yaw) * Math.cos(q.pitch) * 8); this.camera.lookAt(this.controls!.target); this.camera.updateMatrixWorld(); }
+  private turnHead = (e: PointerEvent) => { const q = this.me; if (!q) return; if (e.type === 'pointerdown') { q.from = [e.clientX, e.clientY]; this.over!.setPointerCapture(e.pointerId); } else if (e.type !== 'pointermove') q.from = null; else if (q.from) { q.yaw += (e.clientX - q.from[0]) * 0.004; q.pitch = Math.max(-1.2, Math.min(1.2, q.pitch + (e.clientY - q.from[1]) * 0.004)); q.from = [e.clientX, e.clientY]; this.gaze(); this.redraw(); } };
 
   /** Where a spot on the ground (`up` metres above it) is on the screen, in CSS pixels. */
   screen(x: number, y: number, up = 0): [number, number] { const p = this.put(x, y, this.map.height(x, y) + up * 100).project(this.camera); return p.z > 1 ? [-1e4, -1e4] : [((p.x + 1) / 2) * this.wide, ((1 - p.y) / 2) * this.high]; }
