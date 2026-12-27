@@ -4,7 +4,7 @@ import { expect as forecastOf, forecast, heldGames, SETTINGS } from '../prep/for
 import type { Game, Round } from '../prep/extract.ts';
 import { judge, review, rules, within, type Row } from '../prep/plays.ts';
 import { held, lean, type Seen } from '../prep/style.ts';
-import type { Deck, Drill, ForecastFile, Habit } from '../src/data.ts';
+import type { Deck, Drill, ForecastFile, NookFile, Habit } from '../src/data.ts';
 import { buildPack, complete, different, goodIdea, ideaFor, plainPlan, problems, search } from '../src/gameplan.ts';
 import { practiceDeck } from '../src/habits.ts';
 import { formFor, forms, gain } from '../src/matchday.ts';
@@ -100,6 +100,12 @@ describe('the game plan', () => {
     for (const c of P.calls) expect(problems(N, c)).toEqual([]);
     const at = (act: string) => problems(N, { title: 'Break their crosshair', do: act, why: 'It is a sensible default.', cites: [N.evidence.find(e => e.key === 'aim:Zed')!.id] });
     expect(at('Send an ability toward A Main before you show.')[0]).toMatch(/they stand at Mid Link/); expect(at('Send an ability at Mid Link before you show in A Main.')).toEqual([]);
+  });
+  it('sends you to the corners they keep going back to, and says nothing about the others', () => {
+    const spot = (out: string, o: object, t: object) => ({ k: 'camp', v: 'def', x: 5, y: 5, out, n: 50, t: { Foes: { n: 9, who: [['Zed', 7]], seen: [[0, 3, 5, 5, 9000]], ...t } }, ...o }), nooks = { base: { def: 1000, atk: 0, post: 0 }, teams: { Foes: { def: 100, atk: 0, post: 0 } }, spots: [spot('A Main', { to: 'Mid Link', tx: 9, ty: 9, see: 4 }, { again: [0.42, 0.18] }), spot('B Main', {}, {})] } as unknown as NookFile;
+    const N = buildPack(them, team('Us', 'Ana', []), 'Us', { callouts: cs } as any, F, nooks), l = N.evidence.filter(e => e.key.startsWith('camp:')), c = plainPlan(N).calls.find(c => c.title === 'Clear where they camp')!;
+    expect(l.map(e => e.key)).toEqual(['camp:A Main, toward Mid Link']); expect(l[0].text).toMatch(/9 of 100 rounds, mostly Zed: expect it in 4 of 10 matches \(any team: 2 of 10\)\. Walking up, you see it from 4 m/); expect(l[0].brief).not.toMatch(/\d/); expect(l[0].odd).toBeCloseTo(1.6);
+    expect(c.do).toMatch(/A Main, toward Mid Link\. You only see A Main from close by/); expect(problems(N, c)).toEqual([]); expect(K.evidence.some(e => e.key.startsWith('camp:'))).toBe(false); expect(N.evidence.filter(e => !l.includes(e)).map(e => [e.id, e.key])).toEqual(K.evidence.map(e => [e.id, e.key]));   // older plans keep pointing at the same lines
   });
   it('does not take a player called rushia for advice to rush', () => expect(problems({ ...K, names: [...K.names, 'rushia'], evidence: K.evidence.map(e => ({ ...e, text: `${e.text} rushia` })) }, call({ do: 'Save utility for rushia.' }))).toEqual([]));
   it('gives the AI no numbers for habits', () => expect(K.evidence.filter(e => e.group === 'them').every(e => !/\d/.test(e.brief))).toBe(true));

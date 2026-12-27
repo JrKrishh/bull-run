@@ -1,6 +1,6 @@
 // The game plan: the home screen. What to do against this opponent on this map, call by call, each one drawn on the map
 // and one click away from the rounds behind it. The words come from the built-in plan or from the AI strategist.
-import { loadDeck, loadForecast, loadIndex, loadMap, titleCase, type Deck, type ForecastFile, type Index, type Job, type Play } from './data.ts';
+import { loadDeck, loadForecast, loadIndex, loadMap, loadNooks, titleCase, type Deck, type ForecastFile, type Index, type Job, type Play } from './data.ts';
 import { buildPack, different, PHASES, plainPlan, search, type Call, type Evidence, type Pack, type Phase, type Plan } from './gameplan.ts';
 import { slides } from './brief.ts';
 import { briefing } from './briefing.ts';
@@ -23,8 +23,8 @@ export async function showPlan() {
   const gone = visit();
   let index: Index; try { index = await loadIndex(); } catch { app.replaceChildren(h('<div class="empty">No data yet. Run <code>npm run prep</code> with the GRID data next to this folder (see README), then reload.</div>')); return; }
   busy?.abort(); const { us, them } = settle(index);
-  const [deck, map, F, mine] = await Promise.all([loadDeck(them.id, sel.map), loadMap(sel.map), loadForecast(), us.maps[sel.map] ? loadDeck(us.id, sel.map) : null]);
-  const K = buildPack(deck, mine, us.name, map, F); let plan: Plan = plainPlan(K), lit = 0, status = '', writers: { id: string; name: string }[] = [], reply: { q: string; text: string; cites: string[]; bad: string[]; ai?: boolean } | null = null;
+  const [deck, map, F, mine, nooks] = await Promise.all([loadDeck(them.id, sel.map), loadMap(sel.map), loadForecast(), us.maps[sel.map] ? loadDeck(us.id, sel.map) : null, loadNooks(sel.map).catch(() => null)]);
+  const K = buildPack(deck, mine, us.name, map, F, nooks); let plan: Plan = plainPlan(K), lit = 0, status = '', writers: { id: string; name: string }[] = [], reply: { q: string; text: string; cites: string[]; bad: string[]; ai?: boolean } | null = null;
   const ev = (id: string) => K.evidence.find(e => e.id === id), show = (l: string[]) => l.map(ev).filter(e => e != null);
 
   const el = h(`<div class="screen planpage">
@@ -42,8 +42,9 @@ export async function showPlan() {
     if (e.seen) view.heat(e.seen.map(s => ({ x: s[2], y: s[3] })), col, 2.6);
     if (kind === 'ways') { for (const m of e.text.matchAll(/(?:: |, )([^:,(]+?) \(\d+%\)/g)) { const from = spotOf(m[1]), to = site(what); if (from && to) view.line(from.x, from.y, to.x, to.y, COLORS.good, 4, 0.75, true); } return; }
     if (!e.spot) return;
-    if (e.line) { const l = e.line; view.wedge(l.x, l.y, Math.atan2(l.ty - l.y, l.tx - l.x), 12, Math.max(12, Math.hypot(l.tx - l.x, l.ty - l.y) / 100), col, 0.4); view.pin(l.x, l.y, COLORS.warn, e.spot.name); const [x, y] = view.toScreen(l.tx, l.ty); view.note(x + 8, y - 14, `${pct(e.p!)} of fights go this way`, '#e8eef5'); return; }
+    if (e.line) { const l = e.line; view.wedge(l.x, l.y, Math.atan2(l.ty - l.y, l.tx - l.x), 12, Math.max(12, Math.hypot(l.tx - l.x, l.ty - l.y) / 100), col, 0.4); view.pin(l.x, l.y, COLORS.warn, e.spot.name); const [x, y] = view.toScreen(l.tx, l.ty); if (kind === 'aim') view.note(x + 8, y - 14, `${pct(e.p!)} of fights go this way`, '#e8eef5'); return; }
     if (kind === 'route') { const to = site(what); if (to) view.line(e.spot.x, e.spot.y, to.x, to.y, col, 5, 0.8, true); }
+    if (kind === 'camp') { view.pin(e.spot.x, e.spot.y, COLORS.warn, e.spot.name); return; }   // its number is about matches, not rounds
     view.chance(e.spot.x, e.spot.y, e.p ?? 0.3, e.spot.name, kind === 'route' || kind === 'look' || kind === 'buy' ? col : COLORS.warn);
   };
   const calls = (t: Tab = tab) => plan.calls.filter(c => c.phase === t), odd = different(K), broke = mine ? yours(F, mine) : [];
@@ -63,7 +64,7 @@ export async function showPlan() {
   const order: Evidence['group'][] = ['them', 'you', 'works', 'leans', 'out'];
   const see = (e: Evidence) => { const n = Math.min(12, new Set(e.seen?.map(s => `${s[0]}:${s[1]}`)).size); return n ? ` <button class="see" data-watch="${e.id}">Watch ${n} round${n > 1 ? 's' : ''}</button>` : ''; };
   const facts = (l: string[]) => `<ul class="facts">${show(l).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map(e => `<li class="${e.group}">${esc(e.text)}${see(e)}</li>`).join('')}</ul>`;
-  const callCard = (c: Call, i: number) => `<article class="call ${i === lit && !reply ? 'on' : ''}" data-i="${i}"><b class="num">${i + 1}</b><div><h3>${esc(c.title)}${c.plain ? ` <small title="${c.added ? 'From evidence that is newer than the AI’s plan' : 'The AI’s version failed the fact check, so this is the built-in one'}">${c.added ? 'new' : 'built-in'}</small>` : ''}</h3><p>${esc(c.do)}</p>${i === lit && !reply ? `<p class="why">${esc(c.why)}</p>${facts(c.cites)}` : `<div class="chips">${chips(c.cites.filter(id => ev(id)?.group !== 'out').slice(0, 4))}</div>`}</div></article>`;
+  const callCard = (c: Call, i: number) => `<article class="call ${i === lit && !reply ? 'on' : ''}" data-i="${i}"><b class="num">${i + 1}</b><div><h3>${esc(c.title)}${c.plain ? ` <small title="${c.added ? 'From evidence that is newer than the AI’s plan' : 'The AI’s version failed the fact check, so this is the built-in one'}">${c.added ? 'new' : 'built-in'}</small>` : ''}</h3><p>${esc(c.do)}</p>${i === lit && !reply ? `<p class="why">${esc(c.why)}</p>${facts(c.cites)}${show(c.cites).some(e => e.key.startsWith('camp:')) ? '<p><button class="see" data-open="walk">Walk in and check them</button></p>' : ''}` : `<div class="chips">${chips(c.cites.filter(id => ev(id)?.group !== 'out').slice(0, 4))}</div>`}</div></article>`;
   const small = (name: string) => / on this machine$/.test(name), by = () => (writers.find(w => w.name === plan.writer) ?? writers[0])?.name ?? '';   // who answers a question: the plan's writer, else the best one here
   /** The first page: what is special about them, what to do about it, and where to go from there. */
   const glance = () => {
@@ -84,7 +85,6 @@ export async function showPlan() {
   const bindGlance = (box: HTMLElement) => {
     box.querySelectorAll<HTMLButtonElement>('[data-write]').forEach(b => (b.onclick = () => void write(b.dataset.write!, true)));
     box.querySelectorAll<HTMLButtonElement>('[data-go]').forEach(b => (b.onclick = () => open(b.dataset.go as Tab)));
-    box.querySelectorAll<HTMLButtonElement>('[data-open]').forEach(b => (b.onclick = () => shell.open(b.dataset.open!)));
     box.querySelector<HTMLButtonElement>('[data-seen]')?.addEventListener('click', () => { localStorage.setItem(SEEN, '1'); render(); });
     box.querySelector<HTMLButtonElement>('[data-brief]')!.onclick = () => { closeWatch(); const lost = Object.fromEntries(broke.filter(r => r.lost.length).map(r => [r.id, { text: `${us.name} lost this one, and ${r.broke}.`, seen: r.lost }])); stop = briefing(view, el, slides(plan, K.evidence, odd, lost, deck.team.name), { them: deck, us: mine }, us.name, paint, site, () => { stop = null; draw(); }); };
     box.querySelectorAll<HTMLElement>('[data-odd]').forEach(li => { li.onmouseenter = () => { if (stop) return; view.drawBase(); paint(ev(li.dataset.odd!)!); }; li.onmouseleave = draw; });
@@ -100,7 +100,7 @@ export async function showPlan() {
       + (tab === 'glance' ? glance() : tab === 'proof' ? proof(F, K) : tab === 'today' ? timeoutTab(deck, F, plan) : tab === 'yours' ? yourRounds(broke, us.name, mine!, lit) : `<p class="note">${esc(PHASES[tab as Phase])}</p>${calls().map(callCard).join('')}`);
     box.querySelectorAll<HTMLElement>('.call[data-i]').forEach(a => (a.onclick = e => { if ((e.target as HTMLElement).closest('button')) return; lit = Number(a.dataset.i); reply = null; running.stop?.(); render(); }));
     box.querySelectorAll<HTMLButtonElement>('[data-ev]').forEach(b => { b.onmouseenter = () => { if (stop) return; view.drawBase(); paint(ev(b.dataset.ev!)!); }; b.onmouseleave = draw; b.onclick = () => { lit = Number((b.closest('.call') as HTMLElement).dataset.i); reply = null; render(); }; });
-    watchable(box); if (tab === 'glance') bindGlance(box);
+    watchable(box); if (tab === 'glance') bindGlance(box); box.querySelectorAll<HTMLButtonElement>('[data-open]').forEach(b => (b.onclick = () => shell.open(b.dataset.open!)));
     box.querySelectorAll<HTMLButtonElement>('[data-lost]').forEach(b => (b.onclick = () => { lit = Number(b.dataset.lost); const r = broke[lit]; render(); play(mine!, { key: `broke:${r.id}`, group: 'you', text: `Lost, and ${r.broke}.`, seen: r.lost }); }));
     if (tab === 'today') bindTimeout(box, deck, () => { closeWatch(); render(); }, n => play(deck, { key: 'today', group: 'them', text: 'From the timeout card.', seen: [[realGame(), n, 0, 0]] }), () => { closeWatch(); showSheet(deck, F, plan, us.name, odd, () => void showPlan()); });
     const x = box.querySelector<HTMLButtonElement>('[data-close]'); if (x) x.onclick = () => { reply = null; render(); };

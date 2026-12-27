@@ -56,7 +56,7 @@ export const over = (r: { plant: { t: number } | null; len: number; kills: { t: 
 /** Which part of a round shows a piece of evidence of this kind, in ms: from, to. */
 export function part(kind: string, r: { plant: { t: number } | null; len: number }, end: number, at?: number): [number, number] {
   if (kind === 'broke') return at ? [at - 12000, Math.min(end, at + 12000)] : [(r.plant?.t ?? 0) - 6000, Math.min(end, (r.plant?.t ?? 0) + 30000)];   // a hit, or a retake
-  if (/^(?:moment|stand|smoke)/.test(kind)) return [(at ?? 0) - 6000, Math.min(end, (at ?? 0) + 5000)];
+  if (/^(?:moment|stand|smoke|camp)/.test(kind)) return [(at ?? 0) - 6000, Math.min(end, (at ?? 0) + 5000)];
   if (kind === 'like') return [at! - 3000, Math.min(end, at! + 25000)];
   if (kind === 'trap') return [-25000, 6000];
   if (kind === 'start') return [-6000, 9000];

@@ -6,7 +6,7 @@
 
 Pick your team, the opponent and the map at the top; every page follows that one choice. The first page is the short version: what sets this opponent apart, in up to four numbers, and one thing to do in each part of the round. Behind it is the plan in four parts: when they attack, when you attack, after the plant, and what they can read in *you*.
 
-The menu has four places. **Game plan** says what to do. **Call the match** tests the app on a match that was already played. **Scout** is the evidence: Players, Spots, Playbook, All rounds, Where are they? **Practice** is for learning the reads yourself, and starts with one button.
+The menu has four places. **Game plan** says what to do. **Call the match** tests the app on a match that was already played. **Scout** is the evidence: Players, Spots, Walk in, Playbook, All rounds, Where are they? **Practice** is for learning the reads yourself, and starts with one button.
 
 1. **What they will probably do.** Every habit is a forecast for the **next** match, not a count of the past: where their early utility sends them, which way they come in, how soon they hit, who holds the Operator, where each defender sets up, who throws the first smoke and from where.
 2. **What works against it.** Before the strategist may recommend anything, that advice was measured on every round in the data, and had to hold in the early matches *and* again in the later ones. Of 26 common pieces of advice, 9 held up. The other 17 are listed as not proven or thrown out, and the strategist may not recommend the ones that were thrown out, such as faking first, splitting, hitting fast, pushing up, moving people early, or hitting the site they lose most.
@@ -33,7 +33,9 @@ No model installed? The plan still works: the same evidence written out in plain
 - **Blind spots**: floor where the other side stands and you see them late, in red, and the places kills came from while the victim was walking the other way.
 - **Blind peeks**: where players walked out into somebody who stood still and waited, how often with nothing thrown first, and who won.
 
-"Stand here" puts you in the spot, with the walls around you. "See it walking in" puts you where many first saw it.
+"Stand here" puts you in the spot, with the walls around you. "See it walking in" puts you where many first saw it. Where a team's own camp spot has a line in yellow, it is one that is likely to come back: "expect it in 4 of 10 matches, 2 of 10 for a usual team". Only defense gets that line, because after the plant nothing came back.
+
+**Walk in** takes you into a site at head height along a real way in: of all the walks into that site, the one most like the others, with the share of players who come that way. Every place the opponent camps at stands on the map as a figure and shows up when it would come into view. The list beside it is a checking order: "After 23 m: on your left, 5 m away". Red means you see it late, from eight metres or less or behind your back, and the places this way never shows are listed at the end. It works for attacks and for retakes, and for your own team, to see what others can check. The same corners are a call in the game plan, "Clear where they camp".
 
 **Playbook** opens with their **set plays**: two or more abilities that a team throws together, from the same spots at the same time, in the opening of round after round. Each play is drawn step by step on the map, with a clock you can run and where their five stood in the rounds it was used. Beside it: how often, how often other teams do the same, what to expect next match, how often the rest followed once the first two were out, where it went, which agents it needs, and the real rounds. Look at your own team there too: that is what the opponent can prepare for.
 
@@ -102,8 +104,11 @@ Set `STL_DATA_DIR` if the data lives elsewhere. `npm run prep` also downloads th
 | Map from the first 70% of the matches, players in the rest | 99.91% of 3.6 million later positions are on its floor; 98% of the heights are within 30 cm |
 | Real gun hits, shooter to target | 93% have a clear line, against 56% for players the same distance apart who were not in a fight. Positions trail a moving player, so the line may shift by up to 1.6 m |
 | Fights at hiding spots | Half of them are closer than 10.5 m (1,572 fights); at camp spots seen from more than 9 m away, 25 m (1,284 fights) |
+| Camp spots said to come back, last 30% of the matches | Said in 35% of matches, came in 36%, a usual team 16% (560 claims). Weakest on Pearl, Sunset and Breeze: said 34 to 36%, came 27% |
 
 Summit is the exception: with three matches its floor is not complete, and one later position in four falls beside it.
+
+Counting alone would have been wrong here. Camp spots a team had used at least twice as often as others came back in 3.0% of rounds, where the count said 6.6%. So the app pulls every count toward the usual team, and speaks up only when the result is still twice the usual. After a plant nothing came back, so it says nothing there.
 
 ## Past rates fade, so we forecast the next match
 

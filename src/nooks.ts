@@ -13,19 +13,27 @@ export const TABS: Record<Tab, { name: string; k: Nook['k']; views: NookView[]; 
 export const VIEWS: Record<NookView, string> = { def: 'Defense', atk: 'Attack', post: 'After the plant' };
 
 export interface Row { s: Nook; mine: Nook['t'][string] | null; n: number; of: number; usual: number }
+/** One place, and how often this team (null: anybody) used it lately. */
+export function rowOf(f: NookFile, s: Nook, v: NookView, team: string | null): Row { const of = team ? f.teams[team]?.[v] ?? 0 : f.base[v], mine = team ? s.t[team] ?? null : null; return { s, mine, n: team ? mine?.n ?? 0 : s.n, of, usual: f.base[v] ? (s.n / f.base[v]) * of : 0 }; }
 /** The places of a tab: those a team used in two rounds or more, by how often; then the most common ones of all teams. */
 export function ranked(f: NookFile, tab: Tab, v: NookView, team: string | null): { own: Row[]; others: Row[] } {
-  const l = f.spots.filter(s => s.k === TABS[tab].k && s.v === v && (tab !== 'hide' || (s.see != null && s.see <= HIDDEN))), of = team ? f.teams[team]?.[v] ?? 0 : f.base[v];
-  const row = (s: Nook, n: number, mine: Row['mine']): Row => ({ s, mine, n, of, usual: f.base[v] ? (s.n / f.base[v]) * of : 0 }), all = [...l].sort((a, b) => b.n - a.n); if (!team) return { own: all.slice(0, 16).map(s => row(s, s.n, null)), others: [] };
-  const own = l.filter(s => s.t[team]?.n >= 2).map(s => row(s, s.t[team].n, s.t[team])).sort((a, b) => b.n - a.n || b.s.n - a.s.n).slice(0, 14), has = new Set(own.map(r => r.s)); return { own, others: all.filter(s => !has.has(s)).slice(0, own.length < 5 ? 12 : 6).map(s => row(s, s.t[team]?.n ?? 0, s.t[team] ?? null)) };
+  const l = f.spots.filter(s => s.k === TABS[tab].k && s.v === v && (tab !== 'hide' || (s.see != null && s.see <= HIDDEN))), row = (s: Nook) => rowOf(f, s, v, team), all = [...l].sort((a, b) => b.n - a.n); if (!team) return { own: all.slice(0, 16).map(row), others: [] };
+  const own = l.filter(s => s.t[team]?.n >= 2).map(row).sort((a, b) => b.n - a.n || b.s.n - a.s.n).slice(0, 14), has = new Set(own.map(r => r.s)); return { own, others: all.filter(s => !has.has(s)).slice(0, own.length < 5 ? 12 : 6).map(row) };
 }
 
+/** How sure it is to come back, for a team's own spots only: it held up in later matches (prep/mapcheck.ts). */
+/** The defence spots of a team that keep coming back, surest first; each place once. */
+export function camps(f: NookFile, team: string): Row[] { const l = f.spots.filter(s => s.k === 'camp' && s.v === 'def' && s.t[team]?.again).map(s => rowOf(f, s, 'def', team)).sort((a, b) => b.mine!.again![0] - a.mine!.again![0] || b.n - a.n), said = new Set<string>(); return l.filter(r => !said.has(placeOf(r.s)) && !!said.add(placeOf(r.s))); }
+export const again = (r: Row): string => { const a = r.mine?.again; return a ? `Theirs: expect it in ${inTen(a[0])} matches, ${inTen(a[1])} for a usual team` : ''; };
+export const inTen = (p: number) => { const n = Math.round(p * 10); return n < 1 ? 'fewer than 1 of 10' : n > 9 ? 'nearly all' : `${n} of 10`; };
+/** Where a camp spot is and where it looks. */
+export const placeOf = (s: Nook) => (s.to && s.to !== s.out ? `${s.out}, toward ${s.to}` : s.out);
 const times = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 /** Where it is, how often, and what is special about it. `them`: the team's name, or null for everybody. */
 export function words(tab: Tab, r: Row, them: string | null): { title: string; often: string; more: string } {
   const { s } = r, usual = r.usual < 1 ? 'less than 1' : String(Math.round(r.usual));
   const far = s.tx == null ? '' : `, ${Math.round(Math.hypot(s.tx - s.x, s.ty! - s.y) / 100)} m`;
-  const title = tab === 'peek' ? `${s.to && s.to !== s.out ? `${s.out} → ${s.to}` : s.out}${far}` : tab === 'blind' ? `From ${s.out}${far}` : s.to && s.to !== s.out ? `${s.out}, toward ${s.to}` : s.out;
+  const title = tab === 'peek' ? `${s.to && s.to !== s.out ? `${s.out} → ${s.to}` : s.out}${far}` : tab === 'blind' ? `From ${s.out}${far}` : placeOf(s);
   const often = them && r.n > 1 ? `${r.n} of ${times(r.of, 'round')} · a usual team ${usual}` : them ? `${r.n ? 'Once by them' : 'Not seen from them'} lately · ${times(s.n, 'round')}, all teams` : times(s.n, 'round');
   const more = tab === 'peek' ? `All teams: the one who walked out lost ${s.won![1] - s.won![0]} of ${times(s.won![1], 'fight')}. ${s.bare} of ${s.n} went out with nothing thrown first.`
     : tab === 'blind' ? `Players hit${s.to ? ` around ${s.to}` : ''} were walking the other way. Look back here before you go on.`

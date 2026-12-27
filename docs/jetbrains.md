@@ -26,6 +26,8 @@ The second run, with those checks switched off, shows the 7 that are left. The s
 
 **27 Dec 2026, the measured map and the Spots screen.** `lint_files` over the 15 new or changed TypeScript files: one note, on a loop in `prep/nooks.ts` that was harder to read than it had to be. Rewritten.
 
+**27 Dec 2026, the walk into a site.** `lint_files` over the nine changed TypeScript files (`prep/nooks.ts`, `prep/mapcheck.ts`, `src/walk.ts`, `src/walkview.ts`, `src/nooks.ts`, `src/gameplan.ts`, `src/plan.ts`, `src/stage.ts`, `tests/nooks.test.ts`), warnings and up: nothing found. A few lines in `src/walkview.ts`, `src/nooks.ts`, `src/gameplan.ts` and the tests changed later that day, with WebStorm closed, and were not inspected again.
+
 ## Junie 26.12.2 (command line): the "this habit has stopped" line on the timeout card
 
 **26 Dec 2026.** Junie wrote the card's side of it from a written brief: the rule that counts misses (`stopped` in `src/today.ts`), what the card then says, the tick button with three states and the replay of past matches (`src/timeout.ts`), and four tests. It took 16 minutes in one run and passed the type check and all tests. How many misses it takes was measured separately (`prep/spots.ts`), because Junie never sees the match data.

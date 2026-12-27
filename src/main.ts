@@ -7,6 +7,7 @@ import { showMatch } from './match.ts';
 import { settle } from './matchup.ts';
 import { formFor, forms, gain } from './matchday.ts';
 import { showNooks } from './nooksview.ts';
+import { showWalk } from './walkview.ts';
 import { showPlan } from './plan.ts';
 import { showPlayers } from './players.ts';
 import { showReads } from './reads.ts';
@@ -15,9 +16,9 @@ import * as srs from './srs.ts';
 import { app, esc, h, pct, running, saveSel, sel, shell, TYPE_INFO, visit } from './ui.ts';
 import { showUtility } from './utilityview.ts';
 
-const SCREENS = { plan: showPlan, match: showMatch, players: showPlayers, spots: showNooks, utility: showUtility, rounds: showRounds, finder: showFinder, setup: showSetup, reads: showReads, board: showBoard };
+const SCREENS = { plan: showPlan, match: showMatch, players: showPlayers, spots: showNooks, walk: showWalk, utility: showUtility, rounds: showRounds, finder: showFinder, setup: showSetup, reads: showReads, board: showBoard };
 type Screen = keyof typeof SCREENS;
-const GROUPS: Record<string, Screen[]> = { scout: ['players', 'spots', 'utility', 'rounds', 'finder'], practice: ['setup', 'reads', 'board'] };
+const GROUPS: Record<string, Screen[]> = { scout: ['players', 'spots', 'walk', 'utility', 'rounds', 'finder'], practice: ['setup', 'reads', 'board'] };
 const last: Record<string, Screen> = { scout: 'players', practice: 'setup' };   // a group opens where you left it
 let now: Screen = 'plan';
 function renderWho() {

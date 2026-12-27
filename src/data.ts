@@ -75,9 +75,11 @@ export interface Line { to: string; p: number; n: number; m: [number, number, nu
 /** When: on defence before the plant, on attack before the plant, or guarding the spike after it. */
 export type NookView = 'def' | 'atk' | 'post';
 /** A place that matters (prep/nooks.ts). n: rounds, all teams; tx, ty, to: where they shot, or who they ran into (for a peek or a kill from behind both ends are those of one real fight, the most usual one); see: metres away when those who came near could see it (the middle of `came` of them), and fx, fy: where many of them were then; won: [fights won, of]; bare: with nothing thrown first; t: the same for one team's latest matches. */
-export interface Nook { k: 'camp' | 'peek' | 'caught'; v: NookView; x: number; y: number; out: string; n: number; tx?: number; ty?: number; to?: string; see?: number; came?: number; fx?: number; fy?: number; kills?: number; won?: [number, number]; bare?: number; t: Record<string, { n: number; who: [string, number][]; seen: [number, number, number, number, number][] }> }
+export interface Nook { k: 'camp' | 'peek' | 'caught'; v: NookView; x: number; y: number; out: string; n: number; tx?: number; ty?: number; to?: string; see?: number; came?: number; fx?: number; fy?: number; kills?: number; won?: [number, number]; bare?: number; t: Record<string, { n: number; who: [string, number][]; seen: [number, number, number, number, number][]; again?: [them: number, usual: number] }> }
 /** base, teams: rounds played, all teams and one team's latest matches; late: for squares of 60 cm from the shape's corner where the other side stands, how close people get before they see it (dm). */
-export interface NookFile { base: Record<NookView, number>; teams: Record<string, Record<NookView, number>>; spots: Nook[]; late: { w: number; h: number; def: string; post: string } }
+/** One real way into a site: x, y every 50 cm, the plant zone begins at point `in`. n of `of` players who came in went about this way. */
+export interface Walk { v: 'def' | 'post'; site: string; name: string; n: number; of: number; in: number; p: number[] }
+export interface NookFile { walks?: Walk[]; base: Record<NookView, number>; teams: Record<string, Record<NookView, number>>; spots: Nook[]; late: { w: number; h: number; def: string; post: string } }
 export interface TeamEntry {
   id: string; name: string; events: string[]; games: number;
   maps: Record<string, { games: number; used: number; held: number; site: number; op: number; trap: number; next: number; aim: number; last: string }>;

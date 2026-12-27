@@ -3,7 +3,7 @@
 import { loadDeck, loadIndex, loadMap, loadNooks, titleCase, type Nook, type NookView } from './data.ts';
 import { COLORS, MapView } from './mapview.ts';
 import { settle } from './matchup.ts';
-import { lateFloor, ranked, TABS, VIEWS, words, type Row, type Tab } from './nooks.ts';
+import { again, lateFloor, ranked, TABS, VIEWS, words, type Row, type Tab } from './nooks.ts';
 import { sight } from './sight.ts';
 import { app, esc, h, running, sel, visit } from './ui.ts';
 import { watch } from './watch.ts';
@@ -44,7 +44,7 @@ export async function showNooks() {
   };
   const list = () => {
     const r = ranked(file, state.tab, state.view, team()?.id ?? null), T = team(), deck = state.whose === 'us' ? ours : theirs, of = T ? file.teams[T.id]?.[state.view] ?? 0 : file.base[state.view];
-    const item = (q: Row, k: number) => { const t = words(state.tab, q, T?.name ?? null), now = k === state.at, s = q.s; return `<div class="spot ${now ? 'on' : ''}" data-row="${k}"><b class="num">${k + 1}</b><span>${esc(t.title)}</span><small>${esc(t.often)}${q.mine ? `<br>${q.mine.who.map(([n, c]) => `${esc(n)} ${c}`).join(', ')}` : ''}</small>${now ? `<small>${esc(t.more)}</small><div class="acts">${seat ? '<button class="ghost" data-seat="">Back to the map</button>' : ''}${seat !== 'spot' ? '<button class="ghost" data-seat="spot">Stand here</button>' : ''}${s.fx != null && seat !== 'way' ? '<button class="ghost" data-seat="way">See it walking in</button>' : ''}${q.mine ? `<button class="ghost" data-watch>Watch ${q.mine.seen.length} round${q.mine.seen.length === 1 ? '' : 's'}</button>` : ''}</div>` : ''}</div>`; };
+    const item = (q: Row, k: number) => { const t = words(state.tab, q, T?.name ?? null), now = k === state.at, s = q.s; return `<div class="spot ${now ? 'on' : ''}" data-row="${k}"><b class="num">${k + 1}</b><span>${esc(t.title)}</span><small>${esc(t.often)}${q.mine ? `<br>${q.mine.who.map(([n, c]) => `${esc(n)} ${c}`).join(', ')}` : ''}</small>${again(q) ? `<small class="own">${esc(again(q))}</small>` : ''}${now ? `<small>${esc(t.more)}</small><div class="acts">${seat ? '<button class="ghost" data-seat="">Back to the map</button>' : ''}${seat !== 'spot' ? '<button class="ghost" data-seat="spot">Stand here</button>' : ''}${s.fx != null && seat !== 'way' ? '<button class="ghost" data-seat="way">See it walking in</button>' : ''}${q.mine ? `<button class="ghost" data-watch>Watch ${q.mine.seen.length} round${q.mine.seen.length === 1 ? '' : 's'}</button>` : ''}</div>` : ''}</div>`; };
     side.innerHTML = `<div><div class="q">${esc(T?.name ?? 'All teams')}: ${esc(TABS[state.tab].name.toLowerCase())}</div><div class="meta">${titleCase(sel.map)} · ${esc(VIEWS[state.view].toLowerCase())} · ${T ? `their last ${deck!.games.length} games here, ` : ''}${of.toLocaleString('en')} rounds</div></div><p class="note">${esc(state.view === 'atk' ? TABS[state.tab].what.replace(/^Red floor[^.]*\. /, '') : TABS[state.tab].what)}</p>
       <div class="rows">${r.own.map(item).join('') || `<p class="note">No place ${esc(T?.name ?? 'anybody')} used twice or more lately.</p>`}</div>${r.others.length ? `<div class="evid">COMMON WITH OTHER TEAMS</div><div class="rows dim">${r.others.map((q, k) => item(q, r.own.length + k)).join('')}</div>` : ''}`;
     side.querySelectorAll<HTMLElement>('[data-row]').forEach(b => (b.onclick = () => { if (Number(b.dataset.row) !== state.at || stop) go(Number(b.dataset.row)); }));

@@ -3,11 +3,14 @@
 //   hide    a camp spot that those who walk up to it only see from a few metres away;
 //   peek    where somebody walked out into a fight with a player who stood still; bare: with nothing thrown first;
 //   caught  where a kill came from while the victim was walking the other way;
-//   late    for every bit of floor where the other side does stand: how close people get before they can see them there.
+//   late    for every bit of floor where the other side does stand: how close people get before they can see them there;
+//   again   how likely a team's own camp spot is to come back next match, on defence, said only where it did hold up later;
+//   walks   the most typical real ways into each site, for the walk through it (src/walkview.ts).
 // Writes local-data/nooks/<map>.json. On its own: node prep/nooks.ts [map ...]
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Deck, MapData, Nook, NookFile, NookView, Shape } from '../src/data.ts';
+import type { Deck, MapData, Nook, NookFile, NookView, Shape, Walk } from '../src/data.ts';
+import { inside } from '../src/relief.ts';
 import { sight, type Sight } from '../src/sight.ts';
 import type { Round } from './extract.ts';
 import { duels } from './positions.ts';
@@ -56,6 +59,37 @@ export function firstSight(way: P[], c: P, sees: (p: P) => boolean): P | null {
   let from = -1; for (let k = 0; k < way.length; k++) { if (!sees(way[k])) from = -1; else if (from < 0) from = k; if (from >= 0 && dist(way[k], c) <= NEAR) return from ? way[from] : null; } return null;
 }
 
+/** How often to expect a camp spot in a round: what today's players did in the team's last matches here (n rounds, k with one of them there, oldest first), pulled toward the usual team. Chosen on the 40-70% stretch; prep/mapcheck.ts checks it on the rest. After a plant nothing came back, so there it is never said. */
+export const CAMP = { pull: 80, fade: 0.8, keep: 16, times: 2, least: 0.03 };
+export function expected(days: { n: number; k: number }[], usual: number): number { let k = 0, n = 0; days.slice(-CAMP.keep).reverse().forEach((d, age) => { const w = CAMP.fade ** age; k += w * d.k; n += w * d.n; }); return (k + CAMP.pull * usual) / (n + CAMP.pull); }
+/** Their own: at least twice what a usual team does, and often enough to matter. */
+export const theirs = (p: number, usual: number) => p >= CAMP.least && p >= CAMP.times * usual;
+/** At least once in that many rounds. */
+export const atLeast = (p: number, rounds: number) => 1 - (1 - p) ** rounds;
+
+const BACK = [8, 16, 24, 32, 42, 52], LONG = 75, INTO = 6;   // steps of 60 cm before the plant zone where ways are compared; how much of a way is kept before and after its edge
+interface Way { f: P[]; a: P[]; k: number; whole: boolean }
+/** The last 45 m of a way into a plant zone, or null when it never reaches one from far enough away. */
+export function wayIn(w: P[], sites: NonNullable<Shape['sites']>): { site: string; way: Way } | null {
+  let k = 0, site = ''; for (; k < w.length && !site; k++) site = sites.find(q => inside(w[k], q.ring))?.name ?? ''; k--; if (!site || k < 30) return null;
+  const a = w.slice(Math.max(0, k - LONG), k + INTO); return { site, way: { f: BACK.map(b => w[Math.max(0, k - b)]), a, k: Math.min(k, LONG), whole: a.every((p, i) => !i || dist(p, a[i - 1]) <= 75) } };
+}
+/** The busiest ways first, each shown by the one real walk that is closest to all others like it. */
+export function typical(all: Way[], most = 4, share = 0.06): { way: Way; n: number; of: number }[] {
+  const every = <T,>(l: T[], n: number) => (l.length <= n ? l : l.filter((_, i) => i % Math.ceil(l.length / n) === 0)), off = (a: Way, b: Way) => a.f.reduce((s, p, i) => s + dist(p, b.f[i]), 0) / BACK.length, out: { way: Way; n: number; of: number }[] = []; let left = every(all, 2500); const of = left.length;
+  while (out.length < most) {
+    let best: Way[] = []; for (const q of every(left.filter(w => w.whole), 250)) { const near = left.filter(p => off(p, q) <= 450); if (near.length > best.length) best = near; } if (!best.length || best.length < of * share) break;
+    const some = every(best, 200), sum = (q: Way) => some.reduce((s, p) => s + off(p, q), 0), [way] = best.filter(w => w.whole).slice(0, 200).map(w => [w, sum(w)] as const).sort((a, b) => a[1] - b[1])[0]; out.push({ way, n: best.length, of }); const gone = new Set(best); left = left.filter(w => !gone.has(w));
+  } return out;
+}
+/** Corners rounded off as long as that stays on the floor, and a point every 50 cm. */
+export function smooth(a: P[], on: (x: number, y: number) => boolean): P[] {
+  const s = a.map((p, i): P => { const l = a.slice(Math.max(0, i - 2), i + 3), q: P = [l.reduce((s, e) => s + e[0], 0) / l.length, l.reduce((s, e) => s + e[1], 0) / l.length]; return i && i < a.length - 1 && on(...q) ? q : p; }), out: P[] = [s[0]]; let left = 50;
+  for (let i = 1; i < s.length; i++) { let from = s[i - 1], d = dist(from, s[i]); while (d >= left) { from = [from[0] + ((s[i][0] - from[0]) * left) / d, from[1] + ((s[i][1] - from[1]) * left) / d]; out.push(from); d = dist(from, s[i]); left = 50; } left -= d; } return out;
+}
+/** What to call a way: the places about 40 m and 15 m before the plant zone. */
+const called = (cs: Callout[], w: Way) => { const at = (b: number) => nearest(cs, ...w.a[Math.max(0, w.k - b)]).name, [a, b] = [at(65), at(24)]; return a === b || / Site$/.test(b) ? a : `${a}, ${b}`; };
+
 /** For every bit of floor (60 cm squares) with somebody `there` often enough: the middle distance at which these ways first see it, in decimetres; 0: nobody stands there, or nobody came by. */
 function lateness(S: Sight, ways: P[][], there: (x: number, y: number) => boolean): { w: number; h: number; d: Uint8Array } {
   const w = Math.floor(S.w / 3), h = Math.floor(S.h / 3), N = w * h, got: number[][] = Array.from({ length: N }, () => []), at = (n: number) => ((Math.floor(n / w) * 3 + 1) * S.w + (n % w) * 3 + 1), cells: number[] = []; for (let n = 0; n < N; n++) if (S.floor(at(n)) != null && there(S.x + ((n % w) * 3 + 1.5) * S.cell, S.y + (Math.floor(n / w) * 3 + 1.5) * S.cell)) cells.push(n);
@@ -64,7 +98,7 @@ function lateness(S: Sight, ways: P[][], there: (x: number, y: number) => boolea
 }
 
 /** games: those played on this map, in date order; last: which of them each team's deck holds, newest first. */
-export function nooks(games: GameRef[], cs: Callout[], shape: Shape, last: Map<string, string[]>): NookFile {
+export function nooks(games: GameRef[], cs: Callout[], shape: Shape, last: Map<string, string[]>, today = new Map<string, Set<string>>()): NookFile {
   const S = sight(shape), on = (x: number, y: number) => S.floor(S.square(x, y)) != null, did: Record<string, Did[]> = {}, ways: Record<'def' | 'post', P[][]> = { def: [], post: [] }, base: Record<NookView, number> = { def: 0, atk: 0, post: 0 }, been = { def: new Map<string, number>(), post: new Map<string, number>() }, of: { id: string; base: Record<string, Record<NookView, number>> }[] = [];
   const put = (k: string, d: Did) => (did[k] ??= []).push(d);
   games.forEach(ref => {
@@ -90,20 +124,27 @@ export function nooks(games: GameRef[], cs: Callout[], shape: Shape, last: Map<s
       if (k === 'camp') { const V = S.sweep(x, y), sees = (p: P) => { const n = S.square(...p); return n >= 0 && !!V[n]; }, first = tried[v as 'def' | 'post'].flatMap(w => { const p = firstSight(w, [x, y], sees); return p ? [p] : []; }), far = first.map(p => dist(p, [x, y]) / 100); o.kills = q.reduce((s, d) => s + d.kills!, 0); if (far.length >= 15) { o.see = +mid(far).toFixed(1); o.came = far.length; const l = some(first.filter((_, n) => Math.abs(far[n] - o.see!) <= 1.5), 120), [p] = l.map(p => [p, l.filter(e => dist(e, p) <= 150).length] as const).sort((a, b) => b[1] - a[1])[0]; o.fx = Math.round(p[0]); o.fy = Math.round(p[1]); } }
       if (k === 'peek') { const known = q.filter(d => d.won != null); o.won = [known.filter(d => d.won).length, known.length]; o.bare = q.filter(d => d.bare).length; }
       for (const [team, deck] of decks) { const t = q.filter(d => d.team === team && deck.has(d.g)); if (!t.length) continue; const who = new Map<string, number>(), rs = new Map<string, Did>(); for (const d of t) { const key = `${d.g}:${d.n}`; if (!rs.has(key)) rs.set(key, d); who.set(d.name, (who.get(d.name) ?? 0) + 1); } o.t[team] = { n: rs.size, who: [...who].sort((a, b) => b[1] - a[1]).slice(0, 3), seen: [...rs.values()].map(d => [deck.get(d.g)!, d.n, Math.round(d.at[0]), Math.round(d.at[1]), d.t] as [number, number, number, number, number]).sort((a, b) => a[0] - b[0] || b[1] - a[1]).slice(0, SEEN) }; }
+      if (k === 'camp' && v === 'def') for (const team of Object.keys(o.t)) {
+        const mine = q.filter(d => d.team === team && today.get(team)?.has(d.name)), days = of.flatMap((g, i) => { const n = g.base[team]?.def; return n ? [{ n, k: new Set(mine.filter(d => d.g === i).map(d => d.n)).size }] : []; }), usual = once.size / base.def, p = expected(days, usual), len = days.reduce((s, d) => s + d.n, 0) / Math.max(1, days.length);
+        if (days.length > 1 && theirs(p, usual)) o.t[team].again = [+atLeast(p, len).toFixed(2), +atLeast(usual, len).toFixed(2)];
+      }
       spots.push(o);
     }
   }
   const teams = Object.fromEntries([...decks].map(([team, deck]) => { const b: Record<NookView, number> = { def: 0, atk: 0, post: 0 }; for (const n of deck.keys()) for (const v of ['def', 'atk', 'post'] as const) b[v] += of[n].base[team]?.[v] ?? 0; return [team, b]; }));
   const there = (v: 'def' | 'post') => (x: number, y: number) => { let n = 0; for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) n += been[v].get(`${Math.floor(x / 100) + a},${Math.floor(y / 100) + b}`) ?? 0; return n >= base[v] * 0.02; };
-  const def = lateness(S, some(ways.def.filter(w => w.length > 60), 160), there('def')), post = lateness(S, some(ways.post.filter(w => w.length > 40), 160), there('post')), b64 = (d: Uint8Array) => Buffer.from(d).toString('base64');
-  return { base, teams, spots, late: { w: def.w, h: def.h, def: b64(def.d), post: b64(post.d) } };
+  const def = lateness(S, some(ways.def.filter(w => w.length > 60), 160), there('def')), post = lateness(S, some(ways.post.filter(w => w.length > 40), 160), there('post')), walks: Walk[] = [], b64 = (d: Uint8Array) => Buffer.from(d).toString('base64');
+  for (const v of ['def', 'post'] as const) for (const site of [...new Set((shape.sites ?? []).map(q => q.name))].sort()) for (const q of typical(ways[v].flatMap(w => { const o = wayIn(w, shape.sites!); return o?.site === site ? [o.way] : []; }))) {
+    const p = smooth(q.way.a, on), edge = p.findIndex(e => shape.sites!.some(s => s.name === site && inside(e, s.ring))); walks.push({ v, site, name: called(cs, q.way), n: q.n, of: q.of, in: edge < 0 ? p.length - 1 : edge, p: p.flatMap(e => [Math.round(e[0]), Math.round(e[1])]) });
+  }
+  return { base, teams, spots, walks, late: { w: def.w, h: def.h, def: b64(def.d), post: b64(post.d) } };
 }
 
-/** Which matches each team's deck on this map holds, newest first. */
-const decksOf = (out: string, map: string): Map<string, string[]> => { const index = JSON.parse(readFileSync(path.join(out, 'index.json'), 'utf8')) as { teams: { id: string; maps: Record<string, unknown> }[] }, o = new Map<string, string[]>(); for (const t of index.teams) { const f = path.join(out, 'decks', `${t.id}__${map}.json`); if (t.maps[map] && existsSync(f)) o.set(t.id, (JSON.parse(readFileSync(f, 'utf8')) as Deck).games.map(g => `${g.seriesId}-${g.gameNumber}`)); } return o; };
+/** Which matches each team's deck on this map holds, newest first, and who plays for them today. */
+const decksOf = (out: string, map: string) => { const index = JSON.parse(readFileSync(path.join(out, 'index.json'), 'utf8')) as { teams: { id: string; maps: Record<string, unknown> }[] }, last = new Map<string, string[]>(), today = new Map<string, Set<string>>(); for (const t of index.teams) { const f = path.join(out, 'decks', `${t.id}__${map}.json`); if (!t.maps[map] || !existsSync(f)) continue; const d = JSON.parse(readFileSync(f, 'utf8')) as Deck; last.set(t.id, d.games.map(g => `${g.seriesId}-${g.gameNumber}`)); today.set(t.id, new Set(d.roster.map(p => p.name))); } return { last, today }; };
 
 export function writeNooks(out: string, maps: string[]) {
   const cs = loadCallouts(out), of = new Map<string, GameRef[]>(); for (const g of listGames(out)) { const map = g.load().map, l = of.get(map); if (l) l.push(g); else of.set(map, [g]); } mkdirSync(path.join(out, 'nooks'), { recursive: true });
-  for (const map of maps) { const t = Date.now(), m = JSON.parse(readFileSync(path.join(out, 'maps', `${map}.json`), 'utf8')) as MapData; if (!m.shape || !cs.get(map)) continue; const o = nooks(of.get(map) ?? [], cs.get(map)!, m.shape, decksOf(out, map)), text = JSON.stringify(o); writeFileSync(path.join(out, 'nooks', `${map}.json`), text); const n = (k: string, v: string) => o.spots.filter(s => s.k === k && s.v === v).length; console.log(map, `camp ${n('camp', 'def')}+${n('camp', 'post')}, hidden ${o.spots.filter(s => (s.see ?? 99) <= 8).length}, peeks ${n('peek', 'atk')}+${n('peek', 'def')}, caught ${n('caught', 'atk')}+${n('caught', 'def')}+${n('caught', 'post')}, ${(text.length / 1e3).toFixed(0)} kB, ${((Date.now() - t) / 1000).toFixed(0)} s`); }
+  for (const map of maps) { const t = Date.now(), m = JSON.parse(readFileSync(path.join(out, 'maps', `${map}.json`), 'utf8')) as MapData; if (!m.shape || !cs.get(map)) continue; const { last, today } = decksOf(out, map), o = nooks(of.get(map) ?? [], cs.get(map)!, m.shape, last, today), text = JSON.stringify(o); writeFileSync(path.join(out, 'nooks', `${map}.json`), text); const n = (k: string, v: string) => o.spots.filter(s => s.k === k && s.v === v).length; console.log(map, `camp ${n('camp', 'def')}+${n('camp', 'post')}, hidden ${o.spots.filter(s => (s.see ?? 99) <= 8).length}, peeks ${n('peek', 'atk')}+${n('peek', 'def')}, caught ${n('caught', 'atk')}+${n('caught', 'def')}+${n('caught', 'post')}, ways in ${o.walks!.map(w => `${w.v === 'def' ? '' : 'retake '}${w.site}: ${w.name}`).join('; ')}, coming back ${o.spots.reduce((s, q) => s + Object.values(q.t).filter(t => t.again).length, 0)}, ${(text.length / 1e3).toFixed(0)} kB, ${((Date.now() - t) / 1000).toFixed(0)} s`); }
 }
 if (import.meta.main) { const out = path.resolve('local-data'), want = process.argv.slice(2); writeNooks(out, want.length ? want : (JSON.parse(readFileSync(path.join(out, 'index.json'), 'utf8')) as { maps: string[] }).maps); }

@@ -1,8 +1,9 @@
 // The game plan: what the opponent will probably do (their habits, forecast for the next match) joined to what works
 // against it (plays measured on every round). It builds the evidence list, writes a plain plan from it without any AI, and
 // checks every call an AI writes against the same evidence. Used by the app and by the strategist server.
-import { titleCase, type Deck, type ForecastFile, type Habit, type Job, type MapData, type Trait, type WayId } from './data.ts';
+import { titleCase, type Deck, type ForecastFile, type Habit, type Job, type MapData, type NookFile, type Trait, type WayId } from './data.ts';
 import { abilityName } from './habits.ts';
+import { camps, HIDDEN, inTen, placeOf } from './nooks.ts';
 
 export type Phase = 'defend' | 'attack' | 'plant' | 'mirror';
 export const PHASES: Record<Phase, string> = { defend: 'When they attack', attack: 'When you attack', plant: 'After the plant', mirror: 'What they will read in you' };
@@ -75,7 +76,7 @@ function steady(deck: Deck, min: number) {
     .filter(h => h.kind !== 'stand' || h.p - h.usual >= OWN).filter(h => !/^(?:start|stand|smoke)/.test(h.kind) || (!placed.has(h.kind + h.who) && !!placed.add(h.kind + h.who)));
 }
 
-export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapData, F: ForecastFile): Pack {
+export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapData, F: ForecastFile, nooks: NookFile | null = null): Pack {
   const evidence: Evidence[] = [], n: Record<string, number> = {};
   const add = (group: Group, phase: Phase | null, key: string, brief: string, text: string, chip: string, more: Partial<Evidence> = {}) => {
     const L = { them: 'T', you: 'Y', works: 'W', leans: 'L', out: 'X' }[group]; n[L] = (n[L] ?? 0) + 1;
@@ -134,6 +135,13 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
   for (const { w, q, far } of ways) {
     const side = w.id.endsWith('Atk') ? 'atk' : 'def', say = q[w.stands!], num = (v: number) => (q.unit ? `${Math.round(v)} ${q.unit}` : pc(v)); if (num(w.value) === num(w.usual) || (q.unit === 'm' && far < 1) || room[side]-- <= 0) continue; const so = say[2].replace('{w}', w.who);
     add('them', side === 'atk' ? 'defend' : 'attack', `way:${w.who}:${w.id}`, `${side === 'atk' ? 'Attacking' : 'Defending'}, ${w.who} ${say[0]}.`, `${side === 'atk' ? 'Attacking' : 'Defending'}, ${w.who} ${q.what} ${q.unit ? `about ${num(w.value)} (others: ${num(w.usual)})` : `in ${num(w.value)} of their first fights (others: ${num(w.usual)})`}.`, `${w.who} ${say[1]}`, { side, odd: far, so: `${so[0].toUpperCase()}${so.slice(1)}.`, vs: `${/^peek/.test(w.id) ? 'walks into ' : ''}${num(w.value)}, others ${num(w.usual)}` });
+  }
+
+  // Corners they keep going back to on defence: only those that came back in later matches too (prep/mapcheck.ts).
+  for (const r of nooks ? camps(nooks, them.team.id).slice(0, 3) : []) {
+    const { s } = r, at = placeOf(s), who = r.mine!.who.find(([n, k]) => k >= r.n / 2 && them.roster.some(p => p.name === n))?.[0], [p, usual] = r.mine!.again!, near = s.see != null && s.see <= HIDDEN;
+    add('them', 'attack', `camp:${at}`, `Defending, ${who ?? 'one of them'} often stays at ${at}, more than other teams do${near ? '; you only see that corner from close by' : ''}.`, `Defending, they stayed at ${at} for 5 seconds or more in ${r.n} of ${r.of} rounds${who ? `, mostly ${who}` : ''}: expect it in ${inTen(p)} matches (any team: ${inTen(usual)}).${near ? ` Walking up, you see it from ${s.see} m.` : ''}`, `Camps at ${s.out}`,
+      { side: 'def', p, spot: { x: s.x, y: s.y, name: s.out }, seen: r.mine!.seen, odd: (p - usual) / 0.15, so: `Check ${s.out} before you walk past it.`, vs: `${pc(p)}, others ${pc(usual)}, once a match`, ...(s.tx == null ? {} : { line: { x: s.x, y: s.y, tx: s.tx, ty: s.ty! } }) });
   }
 
   // The map itself: the usual ways into each site.
@@ -219,6 +227,8 @@ export function plainPlan(K: Pack): Plan {
   const aims = all('aim:').slice(0, 3), smokeD = all('smokeDef:')[0];
   if (aims.length) put('attack', 'Stay out of their crosshairs', `${same(aims, e => e.spot!.name).map(l => { const to = l[0].text.match(/go toward (.+?), mostly/)?.[1]; return `${and(l.map(e => e.key.slice(4)))} at ${l[0].spot!.name}: the crosshair is most likely ${to ? `toward ${to}` : `on ${l[0].spot!.name} itself`}.`; }).join(' ')} Send an ability at the place where they stand${aims.some(e => /most likely watch/.test(e.brief)) ? ', not where they look,' : ''} before you show.`,
     `Fights from these spots most often go that way, whoever holds them.${play('usedAtk')?.group === 'leans' ? ' An ability just before won more of the fights, though not provably more rounds.' : ''}`, ...aims, play('usedAtk')?.group === 'leans' ? play('usedAtk') : undefined);
+  const corners = all('camp:'), dark = corners.filter(e => e.brief.includes('close by'));
+  if (corners.length) put('attack', 'Clear where they camp', `Check these before you walk past: ${corners.map(e => e.key.slice(5)).join('; ')}.${dark.length ? ` You only see ${and(dark.map(e => e.spot!.name))} from close by, so nobody goes round the corner there alone.` : ''}`, 'They stay in these corners more than other teams do, and corners like these did come back in later matches.', ...corners, dark.length ? play('tradeAtk') : undefined);
   if (smokeD) put('attack', `Find ${smokeD.key.split(':')[1]} by the first smoke`, `When their first smoke goes up, look for ${smokeD.key.split(':')[1]} at ${smokeD.spot!.name}.`, 'It has come from there often enough to plan for.', smokeD, by(`way:${smokeD.key.split(':')[1]}:smokeDef`));
   const w = all('ways:', 'works');
   if (works('angles')) put('attack', 'Arrive from two sides, with space', `Enter from two directions at once and stay spread on the site.${w.length ? ` ${w.slice(0, 3).map(e => { const m = [...e.text.matchAll(/([A-Z][^,(:]+?) \(\d+%\)/g)].map(q => q[1].trim()); return `${e.key.slice(5)}: ${m[0]} with ${m[1]}.`; }).join(' ')}` : ''}`,

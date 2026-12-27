@@ -97,15 +97,15 @@ export class Stage {
 
   /** Colour the floor, square by square of the measured shape. */
   mark(l: Uint8Array | null, color: string) { this.lands.get(this.m.map)?.c.mark(l, color); }
-  private me: { x: number; y: number; yaw: number; pitch: number; pos: THREE.Vector3; see: THREE.Vector3; from: [number, number] | null } | null = null;
+  private me: { x: number; y: number; yaw: number; pitch: number; up: number; pos: THREE.Vector3; see: THREE.Vector3; from: [number, number] | null } | null = null;
   /** Stand on a spot, eyes 1.5 m up, walls as high as they would be, and look that way (radians on the map); a drag turns the head. Null: back to the view from above. */
   eye(at: { x: number; y: number; aim: number } | null) {
     const c = this.controls!, coat = this.lands.get(this.m.map)!.c, was = this.me; if (!at && !was) return; this.trip = null; this.near = null;
-    if (at) { const a = this.put(at.x, at.y, 0, new THREE.Vector3()), b = this.put(at.x + Math.cos(at.aim) * 100, at.y + Math.sin(at.aim) * 100, 0, new THREE.Vector3()); this.me = { x: at.x, y: at.y, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: -0.04, pos: was?.pos ?? this.camera.position.clone(), see: was?.see ?? c.target.clone(), from: null }; this.gaze(); }
+    if (at) { const a = this.put(at.x, at.y, 0, new THREE.Vector3()), b = this.put(at.x + Math.cos(at.aim) * 100, at.y + Math.sin(at.aim) * 100, 0, new THREE.Vector3()); this.me = { x: at.x, y: at.y, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: -0.04, up: was && Math.hypot(was.x - at.x, was.y - at.y) < 100 ? was.up + (this.map.height(at.x, at.y) - was.up) * 0.25 : this.map.height(at.x, at.y), pos: was?.pos ?? this.camera.position.clone(), see: was?.see ?? c.target.clone(), from: null }; this.gaze(); }
     else { this.me = null; this.camera.position.copy(was!.pos); c.target.copy(was!.see); this.camera.lookAt(c.target); this.camera.updateMatrixWorld(); }
     c.enabled = !at; coat.tall.value = at ? 330 : 0; this.gl.setClearColor(at ? '#6f8296' : '#0b1016'); this.camera.fov = at ? 74 : 32; this.camera.near = at ? 0.08 : 1; this.camera.updateProjectionMatrix();
   }
-  private gaze() { const q = this.me!, p = this.put(q.x, q.y, this.map.height(q.x, q.y) + 150, this.camera.position); this.controls!.target.set(p.x + Math.sin(q.yaw) * Math.cos(q.pitch) * 8, p.y + Math.sin(q.pitch) * 8, p.z + Math.cos(q.yaw) * Math.cos(q.pitch) * 8); this.camera.lookAt(this.controls!.target); this.camera.updateMatrixWorld(); }
+  private gaze() { const q = this.me!, p = this.put(q.x, q.y, q.up + 150, this.camera.position); this.controls!.target.set(p.x + Math.sin(q.yaw) * Math.cos(q.pitch) * 8, p.y + Math.sin(q.pitch) * 8, p.z + Math.cos(q.yaw) * Math.cos(q.pitch) * 8); this.camera.lookAt(this.controls!.target); this.camera.updateMatrixWorld(); }
   private turnHead = (e: PointerEvent) => { const q = this.me; if (!q) return; if (e.type === 'pointerdown') { q.from = [e.clientX, e.clientY]; this.over!.setPointerCapture(e.pointerId); } else if (e.type !== 'pointermove') q.from = null; else if (q.from) { q.yaw += (e.clientX - q.from[0]) * 0.004; q.pitch = Math.max(-1.2, Math.min(1.2, q.pitch + (e.clientY - q.from[1]) * 0.004)); q.from = [e.clientX, e.clientY]; this.gaze(); this.redraw(); } };
 
   /** Where a spot on the ground (`up` metres above it) is on the screen, in CSS pixels. */

@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
-import type { Deck, ForecastFile, Index, MapData } from '../src/data.ts';
+import type { Deck, ForecastFile, Index, MapData, NookFile } from '../src/data.ts';
 import { buildPack, complete, ideaFor, PHASES, plainPlan, problems, search, sortOf, type Call, type Evidence, type Pack, type Phase, type Plan } from '../src/gameplan.ts';
 
 const OUT = path.resolve('local-data'), OLLAMA = process.env.OLLAMA_HOST?.replace(/^(?!http)/, 'http://') ?? 'http://127.0.0.1:11434';
@@ -164,7 +164,7 @@ export async function answer(w: Writer, K: Pack, question: string): Promise<{ an
 export function packFor(us: string, them: string, map: string): Pack {
   if (![us, them, map].every(s => /^[\w-]+$/.test(s))) throw new Error('bad request');
   const mine = existsSync(path.join(OUT, 'decks', `${us}__${map}.json`)) ? read<Deck>(`decks/${us}__${map}.json`) : null;
-  return buildPack(read<Deck>(`decks/${them}__${map}.json`), mine, read<Index>('index.json').teams.find(t => t.id === us)?.name ?? 'Your team', read<MapData>(`maps/${map}.json`), read<ForecastFile>('forecast.json'));
+  return buildPack(read<Deck>(`decks/${them}__${map}.json`), mine, read<Index>('index.json').teams.find(t => t.id === us)?.name ?? 'Your team', read<MapData>(`maps/${map}.json`), read<ForecastFile>('forecast.json'), existsSync(path.join(OUT, 'nooks', `${map}.json`)) ? read<NookFile>(`nooks/${map}.json`) : null);
 }
 // Plans are kept until the opponent plays another match on the map. They cite evidence by a name that survives a rebuild ("them/route:B", "play:near"), not by its place in the list.
 export const nameOf = (e: Evidence) => (e.group === 'them' || e.group === 'you' ? `${e.group}/${e.key}` : e.key), dataOf = (them: string, map: string) => { const { games } = read<Deck>(`decks/${them}__${map}.json`); return `${games[0].date} ${games.length}`; };
@@ -175,7 +175,7 @@ export function savePlan(us: string, them: string, map: string, writer: string, 
 }
 /** Evidence that was added after the first plans were saved: those files do not say what their writer had seen. */
 const PLACES = new Set(['aim', 'smokeAtk', 'smokeDef', 'stand', 'play:usedDef', 'play:stillDef']);
-const LATER = new Set(['aim', 'way', 'smokeAtk', 'smokeDef', 'stand', 'play:usedAtk', 'play:usedDef', 'play:stillAtk', 'play:stillDef', 'play:backDef']);
+const LATER = new Set(['camp', 'aim', 'way', 'smokeAtk', 'smokeDef', 'stand', 'play:usedAtk', 'play:usedDef', 'play:stillAtk', 'play:stillDef', 'play:backDef']);
 export function planFor(us: string, them: string, map: string, writer: string, known?: Pack): Plan | null {
   const file = planFile(us, them, map, writer); if (!existsSync(file)) return null;
   const K = known ?? packFor(us, them, map);
