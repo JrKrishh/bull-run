@@ -34,7 +34,7 @@ The second run, with those checks switched off, shows the 7 that are left. The s
 
 It worked in a copy of the code that has no match data in it or beside it. Its session log was checked afterwards: 11 commands, all of them checks and diffs, and no path outside that copy.
 
-Changed in review, by hand: in a replay, where nothing can be ticked, the note now explains the × instead of talking about a second click; a stopped row is coloured like the other rows that changed; the rule was added to the printed card.
+Changed in review: in a replay, where nothing can be ticked, the note now explains the × instead of talking about a second click; a stopped row is coloured like the other rows that changed; the rule was added to the printed card.
 
 ## Project settings kept in the repository
 
@@ -42,4 +42,6 @@ Changed in review, by hand: in a replay, where nothing can be ticked, the note n
 - `.idea/`: the GRID data and everything built from it (`local-data/`) are excluded folders, so WebStorm neither indexes nor searches them.
 - `.aiignore` and `.junie/AGENTS.md`: the JetBrains AI tools are told to stay out of the licensed data, and unattended runs belong in a copy of the code that has no data in it.
 
-**28 Dec 2026, "After the plant" and "Characters".** The command-line inspection again, over the whole project, with WebStorm closed (3 min). Three new findings, all in that night's code and all fixed: the search for the nearest floor was written a second time in `src/flight.ts` (now `closest` in `src/relief.ts`), the rule for which agent a player really used a second time in `prep/agents.ts` (now `played` in `prep/utility.ts`), and one variable was not needed. After the two rewrites the built files were the same, byte for byte. The inspection was not run again after that.
+**28 Dec 2026, "After the plant" and "Characters".** The command-line inspection again, over the whole project, with WebStorm closed (3 min). Three new findings, all in that night's code and all fixed: the search for the nearest floor was written a second time in `src/flight.ts` (now `closest` in `src/relief.ts`), the rule for which agent a player really used a second time in `prep/agents.ts` (now `played` in `prep/utility.ts`), and one variable was not needed. After the two rewrites the built files were the same, byte for byte.
+
+**28 Dec 2026, evening, the finished project.** The command-line inspection once more, WebStorm closed (2.5 min). No copied code is left. Ten notes, each looked up, nothing changed. Five are from the list of seven above; the shared line that made up the other two no longer shows. Five are false alarms that were there the night before too: four about the stand-ins for browser parts in Junie's test (`tests/today.test.ts`), one about a text in `src/demo.ts` that is looked up by the screen's name.
