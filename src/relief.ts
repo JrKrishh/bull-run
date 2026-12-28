@@ -88,3 +88,9 @@ export function shade(s: Shape): Uint8Array {
   for (let r = 0; r < 3; r++) { const was = out.slice(); for (let j = 1; j < h - 1; j++) for (let i = 1; i < w - 1; i++) { const n = j * w + i; if (!was[n]) out[n] = Math.max(was[n - 1], was[n + 1], was[n - w], was[n + w]); } }
   return out;
 }
+/** For every square, the closest one with a floor (heights `H`, 0: none), by steps. */
+export function closest(H: ArrayLike<number>, w: number): Int32Array {
+  const N = H.length, near = new Int32Array(N).fill(-1); let wave: number[] = []; for (let n = 0; n < N; n++) if (H[n]) { near[n] = n; wave.push(n); }
+  while (wave.length) { const o: number[] = []; for (const n of wave) { const i = n % w; for (const q of [i ? n - 1 : -1, i < w - 1 ? n + 1 : -1, n - w, n + w]) if (q >= 0 && q < N && near[q] < 0) { near[q] = near[n]; o.push(q); } } wave = o; }
+  return near;
+}

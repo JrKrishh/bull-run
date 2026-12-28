@@ -11,7 +11,7 @@ export interface Slide { phase: Phase | null; no: number; title: string; do: str
 export type Lost = Record<string, { text: string; seen: Seen[] }>;
 
 /** What ten seconds of film show well comes first: a place at a moment, then a way in, then habits of a whole round. */
-const BEST = ['stand', 'smokeAtk', 'smokeDef', 'start', 'job', 'route', 'trap', 'hold', 'buy', 'look'];
+const BEST = ['stand', 'throw', 'open', 'smokeAtk', 'smokeDef', 'start', 'job', 'route', 'trap', 'hold', 'buy', 'look'];
 const kind = (e: Pick<Evidence, 'key'>) => e.key.split(':')[0];
 
 export function slides(plan: Plan, evidence: Evidence[], odd: Evidence[], lost: Lost, them: string): Slide[] {

@@ -98,10 +98,10 @@ export class Stage {
   /** Colour the floor, square by square of the measured shape. */
   mark(l: Uint8Array | null, color: string) { this.lands.get(this.m.map)?.c.mark(l, color); }
   private me: { x: number; y: number; yaw: number; pitch: number; up: number; pos: THREE.Vector3; see: THREE.Vector3; from: [number, number] | null } | null = null;
-  /** Stand on a spot, eyes 1.5 m up, walls as high as they would be, and look that way (radians on the map); a drag turns the head. Null: back to the view from above. */
-  eye(at: { x: number; y: number; aim: number } | null) {
+  /** Stand on a spot, eyes 1.5 m up, walls as high as they would be, and look that way (radians on the map; tilt: up from level); a drag turns the head. Null: back to the view from above. */
+  eye(at: { x: number; y: number; aim: number; tilt?: number } | null) {
     const c = this.controls!, coat = this.lands.get(this.m.map)!.c, was = this.me; if (!at && !was) return; this.trip = null; this.near = null;
-    if (at) { const a = this.put(at.x, at.y, 0, new THREE.Vector3()), b = this.put(at.x + Math.cos(at.aim) * 100, at.y + Math.sin(at.aim) * 100, 0, new THREE.Vector3()); this.me = { x: at.x, y: at.y, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: -0.04, up: was && Math.hypot(was.x - at.x, was.y - at.y) < 100 ? was.up + (this.map.height(at.x, at.y) - was.up) * 0.25 : this.map.height(at.x, at.y), pos: was?.pos ?? this.camera.position.clone(), see: was?.see ?? c.target.clone(), from: null }; this.gaze(); }
+    if (at) { const a = this.put(at.x, at.y, 0, new THREE.Vector3()), b = this.put(at.x + Math.cos(at.aim) * 100, at.y + Math.sin(at.aim) * 100, 0, new THREE.Vector3()); this.me = { x: at.x, y: at.y, yaw: Math.atan2(b.x - a.x, b.z - a.z), pitch: at.tilt ?? -0.04, up: was && Math.hypot(was.x - at.x, was.y - at.y) < 100 ? was.up + (this.map.height(at.x, at.y) - was.up) * 0.25 : this.map.height(at.x, at.y), pos: was?.pos ?? this.camera.position.clone(), see: was?.see ?? c.target.clone(), from: null }; this.gaze(); }
     else { this.me = null; this.camera.position.copy(was!.pos); c.target.copy(was!.see); this.camera.lookAt(c.target); this.camera.updateMatrixWorld(); }
     c.enabled = !at; coat.tall.value = at ? 330 : 0; this.gl.setClearColor(at ? '#6f8296' : '#0b1016'); this.camera.fov = at ? 74 : 32; this.camera.near = at ? 0.08 : 1; this.camera.updateProjectionMatrix();
   }
@@ -110,6 +110,8 @@ export class Stage {
 
   /** Where a spot on the ground (`up` metres above it) is on the screen, in CSS pixels. */
   screen(x: number, y: number, up = 0): [number, number] { const p = this.put(x, y, this.map.height(x, y) + up * 100).project(this.camera); return p.z > 1 ? [-1e4, -1e4] : [((p.x + 1) / 2) * this.wide, ((1 - p.y) / 2) * this.high]; }
+  /** The same for a height above the map's zero, cm: something in the air. */
+  air(x: number, y: number, z: number): [number, number] { const p = this.put(x, y, z).project(this.camera); return p.z > 1 ? [-1e4, -1e4] : [((p.x + 1) / 2) * this.wide, ((1 - p.y) / 2) * this.high]; }
   /** The spot on the ground under a screen position, in the minimap's turn. */
   under(sx: number, sy: number, back: (u: number, v: number) => [number, number]): [number, number] {
     this.ray.setFromCamera(new THREE.Vector2((sx / this.wide) * 2 - 1, 1 - (sy / this.high) * 2), this.camera); const { origin: o, direction: d } = this.ray.ray; let up = (this.map.low + this.map.high) / 200, p: [number, number] = [0, 0];

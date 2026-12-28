@@ -23,7 +23,7 @@ export function drawRound(view: MapView, now: { players: { name: string; agent: 
 export const clockAt = (r: { plant: { t: number } | null }, t: number) => (t < 0 ? `-${fmtTime(-t)}` : fmtTime(r.plant && t >= r.plant.t ? r.plant.t + 45000 - t : 100000 - t));
 
 /** Plays into `stage` over the plan's map until it is closed. Returns the function that stops it. */
-export function watch(view: MapView, stage: HTMLElement, deck: From, ev: Shown, close: () => void, more: { back?: string; find?: (game: number, round: number, t: number) => void } = {}): () => void {
+export function watch(view: MapView, stage: HTMLElement, deck: From, ev: Shown, close: () => void, more: { back?: string; find?: (game: number, round: number, t: number) => void; over?: (game: number, round: number, t: number) => void } = {}): () => void {
   const list = [...new Map((ev.seen ?? []).map(s => [`${s[0]}:${s[1]}`, s])).values()].filter(s => deck.games[s[0]]).slice(0, 12), kind = ev.key.split(':')[0], mine = ev.group === 'you';
   const color = mine ? COLORS.accent : COLORS.them;
   const bar = h(`<div class="watch"><div class="wtop"><b class="clock"></b><span class="tag live">ROUND <i></i> OF ${list.length}</span><button class="ghost" data-go="-1" title="Previous round">◀</button><button class="ghost" data-go="0">Pause</button><button class="ghost" data-go="1" title="Next round">▶</button>${more.find ? '<button class="ghost" data-go="find" title="Stop here and find earlier rounds that look like this">Where are the others?</button>' : ''}<button class="ghost" data-go="x">${more.back ?? 'Back to the plan'}</button></div><div class="wcap"></div></div>`);
@@ -43,7 +43,7 @@ export function watch(view: MapView, stage: HTMLElement, deck: From, ev: Shown, 
     view.drawBase(); if (!now) return; const { r } = now;
     if (ev.spot) view.pin(ev.spot.x, ev.spot.y, COLORS.warn, ev.spot.name);
     for (const m of ev.marks ?? []) view.ghost(m.x, m.y);
-    drawRound(view, now, t, color, whoIn(ev.key));
+    drawRound(view, now, t, color, whoIn(ev.key)); more.over?.(list[i][0], list[i][1], t);
     clock.textContent = clockAt(r, t);
   };
   const tick = (at: number) => {

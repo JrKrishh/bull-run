@@ -1,7 +1,7 @@
 // The ground of a map as measured from the matches (prep/shape.ts): where there is floor, how high it is, and how people
 // walk on it. No Riot artwork.
 import type { MapData, Shape } from './data.ts';
-import { CUT, ground } from './relief.ts';
+import { closest, CUT, ground } from './relief.ts';
 
 const bytes = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
@@ -22,9 +22,8 @@ export interface Terrain {
 }
 
 export function terrain(m: Pick<MapData, 'map' | 'shape'>): Terrain {
-  const s = m.shape; if (!s) throw new Error(`No measured shape for ${m.map}: node prep/shape.ts ${m.map}`); const { w, h, cell } = s, { H, at, height } = ground(s), N = w * h, near = new Int32Array(N).fill(-1); let wave: number[] = [], low = Infinity, high = -Infinity;
-  for (let n = 0; n < N; n++) if (H[n]) { near[n] = n; wave.push(n); low = Math.min(low, H[n] - 10000); high = Math.max(high, H[n] - 10000); }
-  while (wave.length) { const o: number[] = []; for (const n of wave) { const i = n % w; for (const q of [i ? n - 1 : -1, i < w - 1 ? n + 1 : -1, n - w, n + w]) if (q >= 0 && q < N && near[q] < 0) { near[q] = near[n]; o.push(q); } } wave = o; }
+  const s = m.shape; if (!s) throw new Error(`No measured shape for ${m.map}: node prep/shape.ts ${m.map}`); const { w, h, cell } = s, { H, at, height } = ground(s), N = w * h, near = closest(H, w); let low = Infinity, high = -Infinity;
+  for (let n = 0; n < N; n++) if (H[n]) { low = Math.min(low, H[n] - 10000); high = Math.max(high, H[n] - 10000); }
   // The cut, on squares of a metre: the highest floor within two of them, evened out.
   const W = Math.ceil((w * cell) / 100) + 1, D = Math.ceil((h * cell) / 100) + 1; let R = new Float32Array(W * D).fill(-Infinity); const spread = (l: Float32Array, r: number, of: (v: number[]) => number) => Float32Array.from(l, (_, n) => { const i = n % W, j = Math.floor(n / W), v: number[] = []; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) if (i + a >= 0 && j + b >= 0 && i + a < W && j + b < D && a * a + b * b <= r * r + 1) v.push(l[(j + b) * W + i + a]); return of(v); });
   for (let n = 0; n < N; n++) { const z = H[near[n]] - 10000, k = Math.floor((Math.floor(n / w) * cell) / 100) * W + Math.floor(((n % w) * cell) / 100); R[k] = Math.max(R[k], z); } R = R.map(v => (v > -Infinity ? v : low)); R = spread(R, 2, v => Math.max(...v)); for (let r = 0; r < 2; r++) R = spread(R, 1, v => v.reduce((a, b) => a + b, 0) / v.length);

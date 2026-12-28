@@ -64,7 +64,7 @@ export function evidence(deck: Deck, d: Drill): Evidence {
       total: mine.length, next: deck.habits.find(h => h.kind === 'op' && h.who === who) ?? null,
       lines: [
         `First fight before 0:20 in ${early} of ${mine.length} rounds (${pct(early, mine.length)}%), after 0:20 in ${mine.length - early}.`,
-        `Who holds ${team}'s Operator on defense: ${holders.map(([n, c]) => `${n} ${c}`).join(' · ')} (n = ${all.length})`,
+        `Who holds ${team}'s Operator on defence: ${holders.map(([n, c]) => `${n} ${c}`).join(' · ')} (n = ${all.length})`,
       ],
       points: mine.map(x => ({ x: x.answer.x, y: x.answer.y })),
     };
@@ -72,7 +72,7 @@ export function evidence(deck: Deck, d: Drill): Evidence {
   if (d.type === 'next') {
     const who = holderName(d), from = d.answer.from!, past = d.pastTo ?? [], n = d.model?.n ?? 0, k = past.find(p => p[0] === d.answer.region)?.[1] ?? 0;
     return {
-      key: `next:${who}:${d.side}:${from}`, label: `${who} from ${from} (${d.side === 'atk' ? 'attack' : 'defense'}): 10 s later`,
+      key: `next:${who}:${d.side}:${from}`, label: `${who} from ${from} (${d.side === 'atk' ? 'attack' : 'defence'}): 10 s later`,
       headline: n >= 5 ? `Ten seconds after being at ${from}, ${who} was at ${d.answer.region} in ${k} of ${n} earlier moments.` : `${who} was ${n ? `rarely seen at ${from} before (${n} moment${n === 1 ? '' : 's'})` : `never seen at ${from} before`}, so this one leans on what other pros do there.`,
       bars: n >= 5 ? past.map(([label, c]) => ({ label, n: c, hit: label === d.answer.region })) : [], total: n,
       lines: ['Counted from matches before this one.'], points: d.points ?? [],
@@ -81,7 +81,7 @@ export function evidence(deck: Deck, d: Drill): Evidence {
   if (d.type === 'aim') {
     const who = holderName(d), past = d.past ?? [], ang = past.map(p => Math.atan2(p[3] - p[1], p[2] - p[0])), k = ang.filter(a => angDiff(a, d.answer.aim!) <= Math.PI / 6).length;
     return {
-      key: `aim:${who}:${d.side}:${d.answer.region}`, label: `${who} shooting from ${d.answer.region} (${d.side === 'atk' ? 'attack' : 'defense'})`,
+      key: `aim:${who}:${d.side}:${d.answer.region}`, label: `${who} shooting from ${d.answer.region} (${d.side === 'atk' ? 'attack' : 'defence'})`,
       headline: past.length >= 4 ? `From ${d.answer.region}, ${who} shot this way (within 30°) in ${k} of the last ${past.length} fights there.` : `${who} has ${past.length ? `only ${past.length}` : 'no'} earlier fight${past.length === 1 ? '' : 's'} from ${d.answer.region}, so this one leans on what other pros do there.`,
       bars: [], total: past.length, lines: [`This time: ${titleCase(d.answer.gun ?? 'gun')}, at someone in ${d.answer.at}.`, 'Counted from matches before this one.'], points: [],
     };
@@ -91,8 +91,8 @@ export function evidence(deck: Deck, d: Drill): Evidence {
   const region = d.answer.region;
   const k = mine.filter(x => x.answer.region === region).length;
   return {
-    key: `trap:${who}:${d.ability}:${region}`, label: `${who}'s ${ab} at ${region}: ${k} of ${mine.length} defense rounds`,
-    headline: `${who}'s ${ab} goes at ${region} in ${k} of ${mine.length} defense rounds.`,
+    key: `trap:${who}:${d.ability}:${region}`, label: `${who}'s ${ab} at ${region}: ${k} of ${mine.length} defence rounds`,
+    headline: `${who}'s ${ab} goes at ${region} in ${k} of ${mine.length} defence rounds.`,
     bars: count(mine, x => x.answer.region).slice(0, 5).map(([label, n]) => ({ label, n, hit: label === region })),
     total: mine.length, next: expected(deck, 'trap', d.ability!, who),
     lines: [`Set ${mine.filter(x => x.answer.t < 0).length} of ${mine.length} times during the buy phase.`],

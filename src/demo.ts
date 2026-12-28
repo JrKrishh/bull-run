@@ -20,7 +20,9 @@ const SAYS: Record<string, () => string> = {
   rounds: () => 'Every round of the packed matches.',
   match: () => 'These calls were worked out beforehand, each one only from matches played earlier and from what had been seen by that second.',
   finder: () => { const m = info.maps[sel.map]; return m ? `Here it searches the ${m.packed} matches packed for ${titleCase(sel.map)}. The full version searches ${m.all}, so its answers differ.` : ''; },
-  players: () => '', utility: () => { const m = info.maps[sel.map]; return m ? `Counted beforehand from all ${m.all} matches on ${titleCase(sel.map)}. Filters for one player, the five agents and the time are in the full version.` : ''; },
+  players: () => '', characters: () => 'Counted beforehand from all their matches. The rounds to watch are the packed ones.',
+  after: () => { const m = info.maps[sel.map]; return m ? `Plants and throws from the ${m.packed} matches packed for ${titleCase(sel.map)}; the full version counts all ${m.all}. The timing is from all matches.` : ''; },
+  utility: () => { const m = info.maps[sel.map]; return m ? `Counted beforehand from all ${m.all} matches on ${titleCase(sel.map)}. Filters for one player, the five agents and the time are in the full version.` : ''; },
   setup: () => 'Your practice stays in this browser.', reads: () => 'Your reads stay in this browser.', board: () => 'Only players from this browser are listed.',
 };
 const strip = h(`<div class="demo" title="Match data © GRID and Riot Games, ability data © Cloud9. Shown under the hackathon’s data licence, for judging only. Riot Games does not endorse this project."><b>Judges’ demo</b><span>Cloud9 GC against SEN Otters, ${info.packed} of ${n(info.all)} matches.</span><span data-says></span><a href="./NOTICE.txt" target="_blank" rel="noopener">Match data © GRID and Riot Games</a></div>`), says = strip.querySelector('[data-says]')!;

@@ -8,6 +8,8 @@ import { loadCallouts, rounds, sitesOf, type Callout } from './round.ts';
 import { loadMomentFiles } from './train.ts';
 import { planFor } from '../server/strategist.ts';
 import { callTimes, ENOUGH, known, say, type Said } from '../src/ahead.ts';
+import type { After } from '../src/after.ts';
+import { ofKey, ways, type Characters, type Phase, type UsedFile, type Way } from '../src/agents.ts';
 import type { Deck, ForecastFile, GameFile, Index, NookFile } from '../src/data.ts';
 import { ROW, STEP, zones, type Moments } from '../src/moments.ts';
 import { ask, placeIn, standing } from '../src/net.ts';
@@ -46,6 +48,17 @@ export function fewUtility(U: Utility, ids: Set<string>, teams: string[], cs: Ca
 }
 /** The spots with the counts of these teams only; what all teams did stays a number. */
 export const fewNooks = (f: NookFile, teams: string[]): NookFile => { const only = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([id]) => teams.includes(id))); return { ...f, teams: only(f.teams), spots: f.spots.map(s => ({ ...s, t: only(s.t) })) }; };
+/** Plants and what was thrown at them, of the packed matches only. What the check says about timing stays a number from all of them. */
+export function fewAfter(A: After, ids: Set<string>): After {
+  const g = new Map(A.games.flatMap((q, i) => (ids.has(`${q.id}-${q.n}`) ? [i] : [])).map((i, k) => [i, k])), p = new Map(A.plants.flatMap((q, i) => (g.has(q.g) ? [i] : [])).map((i, k) => [i, k])), names = new Set([...g.keys()].flatMap(i => A.games[i].teams));
+  return { teams: Object.fromEntries(Object.entries(A.teams).filter(([id]) => names.has(id))), games: [...g.keys()].map(i => A.games[i]), plants: [...p.keys()].map(i => ({ ...A.plants[i], g: g.get(A.plants[i].g)! })), throws: A.throws.flatMap(t => (p.has(t.p) ? [{ ...t, p: p.get(t.p)! }] : [])), check: A.check };
+}
+/** What "Characters" shows of these five on this map, for every character, side, stretch and site; the rounds to watch are the packed ones. */
+export function fewUsed(F: UsedFile, ids: Set<string>, sites: string[]): UsedFile {
+  const mine = F.games.map(g => ids.has(`${g.id}-${g.n}`)), ready: Record<string, Way[]> = {};
+  for (const k of new Set(F.used.map(u => `${u[0]} ${u[1]}`))) { const [who, agent] = [+k.slice(0, 1), k.slice(2)]; for (const side of ['atk', 'def'] as const) for (const phase of ['open', 'in', 'after'] as Phase[]) for (const site of ['', ...sites]) { const l = ways(F, { who, agent, side, phase, site: site || undefined }); if (l.length) ready[ofKey(who, agent, side, phase, site)] = l.filter((w, i) => i < 12 || w.k >= 2).map(w => ({ ...w, seen: w.seen.filter(q => mine[q[0]]) })); } }
+  return { games: F.games.map((g, i) => (mine[i] ? g : { id: '', n: 0, date: '', team: { id: '', name: '' }, opp: '' })), used: [], of: {}, ready };
+}
 /** What "Call the match" says about `team` in this match, at every moment it stops at. The same steps as in src/match.ts. */
 export function callsOf(g: any, M: Moments, cs: Callout[], team: string, netOf: ReturnType<typeof netsIn>): NonNullable<GameFile['calls']>[string] | null {
   const before = M.games.findIndex(q => q[0] === g.seriesId && q[1] === g.gameNumber); if (before < ENOUGH) return null;
@@ -66,11 +79,12 @@ async function pack(): Promise<void> {
   const index = read<Index>('index.json'), all = loadMomentFiles(OUT), callouts = loadCallouts(OUT), netOf = netsIn(path.join(OUT, 'net')), info: Packed = { all: readdirSync(path.join(OUT, 'games')).filter(f => f.endsWith('.json')).length, packed: 0, maps: {} };
   put('index.json', { built: index.built, maps: MAPS, teams: TEAMS.map(id => { const t = index.teams.find(x => x.id === id)!; return { ...t, events: t.events.slice(-1), maps: Object.fromEntries(MAPS.map(m => [m, t.maps[m]])) }; }) });
   put('forecast.json', { ...read<ForecastFile>('forecast.json'), finder: null });   // that check is about a search through every match, which the demo cannot do
-  for (const f of ['model.json', 'ahead.json', 'utility/check.json', 'utility/plays.json']) copy(f); put('net/blocks.json', []);
+  for (const f of ['model.json', 'ahead.json', 'utility/check.json', 'utility/plays.json', 'flight.json', 'agents/check.json']) copy(f); for (const id of TEAMS) { const c = read<Characters>(`agents/${id}.json`); put(`agents/${id}.json`, { five: c.five.map(p => ({ ...p, picks: Object.fromEntries(MAPS.map(m => [m, p.picks[m] ?? []])) })) }); } put('net/blocks.json', []);
   for (const map of MAPS) {
     const cs = callouts.get(map)!, M = all.get(map)!, decks = TEAMS.map(id => read<Deck>(`decks/${id}__${map}.json`)), ids = new Set(decks.flatMap(d => d.games.map(g => `${g.seriesId}-${g.gameNumber}`)));
     info.packed += ids.size; info.maps[map] = { all: M.games.length, packed: ids.size }; if (info.packed > MOST) throw new Error(`${info.packed} matches: too many for a demo`);
     copy(`maps/${map}.json`); put(`nooks/${map}.json`, fewNooks(read<NookFile>(`nooks/${map}.json`), TEAMS)); for (const id of TEAMS) for (const d of ['decks', 'spots', 'profiles']) copy(`${d}/${id}__${map}.json`);
+    const sites = [...new Set(sitesOf(cs).map(c => c.sup))]; put(`after/${map}.json`, fewAfter(read<After>(`after/${map}.json`), ids)); for (const id of TEAMS) put(`agents/${id}__${map}.json`, fewUsed(read<UsedFile>(`agents/${id}__${map}.json`), ids, sites));
     const { at, ...few } = fewMoments(M, ids); put(`moments/${map}.json`, few); put(`moments/${map}.bin`, at);
     const { casts, ...book } = fewUtility({ ...read<Utility>(`utility/${map}.json`), casts: new Int16Array(new Uint8Array(readFileSync(path.join(OUT, `utility/${map}.bin`))).buffer) }, ids, TEAMS, cs); put(`utility/${map}.json`, book); put(`utility/${map}.bin`, new Uint8Array(casts.buffer));
     for (const id of ids) {

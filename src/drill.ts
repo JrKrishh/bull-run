@@ -52,7 +52,7 @@ export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: nu
     const el = h(`<div class="screen drill">
       <div class="stage"><canvas></canvas>
         <div class="hud"><div class="clock" id="clock">1:40</div><span class="tag" id="phase">BUY PHASE</span>${test ? `<span class="tag">${esc(test)}</span>` : ''}</div>
-        <div class="legend"><span><i style="background:${COLORS.them}"></i>${esc(team)}</span><span><i style="background:${COLORS.us}"></i>${esc(g.opp)}</span><span>✕ death</span><span>→ utility and aim</span>${d.type === 'aim' ? `<span>${esc(g.opp)} stay hidden until the reveal</span>` : d.type === 'site' ? `<span>Fog: ${esc(team)} show only when they use utility or fight, as in a real round</span>` : d.type === 'op' ? `<span>${esc(team)}'s defense stays hidden until the reveal</span>` : ''}</div>
+        <div class="legend"><span><i style="background:${COLORS.them}"></i>${esc(team)}</span><span><i style="background:${COLORS.us}"></i>${esc(g.opp)}</span><span>✕ death</span><span>→ utility and aim</span>${d.type === 'aim' ? `<span>${esc(g.opp)} stay hidden until the reveal</span>` : d.type === 'site' ? `<span>Fog: ${esc(team)} show only when they use utility or fight, as in a real round</span>` : d.type === 'op' ? `<span>${esc(team)}'s defence stays hidden until the reveal</span>` : ''}</div>
       </div>
       <aside class="side">
         <div class="progress">${session.map((_, i) => `<span class="${i < done.length ? (test ? 'done' : done[i].correct ? 'ok' : 'no') : i === idx ? 'cur' : ''}"></span>`).join('')}</div>
@@ -92,7 +92,7 @@ export function runDrill(deck: Deck, mapData: MapData, session: Drill[], idx: nu
       view.drawBase();
       const showT = phase === 'ask' ? d.freeze : t;
       // Fog of war before the reveal, like a real round: on attack reads you see their players only when they use
-      // utility or fight; on Operator reads their defense is hidden completely (attackers don't see the setup).
+      // utility or fight; on Operator reads their defence is hidden completely (attackers don't see the setup).
       const before = phase === 'watch' || phase === 'ask';
       const fog = d.type === 'site' && before, hideThem = d.type === 'op' && before, hideUs = d.type === 'aim' && before;
       // utility: last 3 s as aim arrows; placeables stay

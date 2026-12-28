@@ -117,7 +117,7 @@ export class MapView {
   /** Is somebody standing on the map, looking around? */
   standing = false;
   /** Stand on a spot and look that way, walls around you; null: back to the view from above. The flat map turns into the 3D one for it. */
-  async stand(at: { x: number; y: number; aim: number } | null) { if (at && !this.stage) { deep = true; await this.lift(); } if (!this.stage) return; this.standing = !!at; this.stage.eye(at); this.canvas.style.cursor = at ? 'grab' : ''; this.redraw?.(); }
+  async stand(at: { x: number; y: number; aim: number; tilt?: number } | null) { if (at && !this.stage) { deep = true; await this.lift(); } if (!this.stage) return; this.standing = !!at; this.stage.eye(at); this.canvas.style.cursor = at ? 'grab' : ''; this.redraw?.(); }
 
   drawBase(opts: { labels?: boolean } = {}) {
     const c = this.ctx, r = this.canvas.getBoundingClientRect();
@@ -222,6 +222,20 @@ export class MapView {
   shot(x: number, y: number, x2: number, y2: number, color: string, alpha = 1) {
     const c = this.ctx, up = this.stage ? 1.35 * this.stage.size : 0, [a, b] = this.stage?.screen(x, y, up) ?? this.toScreen(x, y), [d, e] = this.stage?.screen(x2, y2, up) ?? this.toScreen(x2, y2);
     c.globalAlpha = alpha; c.strokeStyle = color; c.lineWidth = 1.6; c.beginPath(); c.moveTo(a, b); c.lineTo(d, e); c.stroke(); c.strokeStyle = '#fff6d8'; c.lineWidth = 0.7; c.stroke(); c.globalAlpha = 1;
+  }
+
+  /** Something thrown: its way through the air so far, its shadow on the floor, and the thing itself while it flies. t: seconds since the throw; without it, the whole way. */
+  flight(path: [x: number, y: number, z: number, t: number][], color: string, t = Infinity, alpha = 1) {
+    const c = this.ctx, at = (p: ArrayLike<number>) => this.stage?.air(p[0], p[1], p[2]) ?? this.toScreen(p[0], p[1]), l = path.filter(p => p[3] <= t), next = path[l.length]; if (!l.length) return;
+    if (next) { const a = l[l.length - 1], k = (t - a[3]) / Math.max(1e-6, next[3] - a[3]); l.push([a[0] + (next[0] - a[0]) * k, a[1] + (next[1] - a[1]) * k, a[2] + (next[2] - a[2]) * k, t]); }
+    const draw = (to: (p: ArrayLike<number>) => [number, number]) => { c.beginPath(); l.forEach((p, k) => { const [x, y] = to(p); if (x < -9000) return; if (k) c.lineTo(x, y); else c.moveTo(x, y); }); c.stroke(); }; c.lineJoin = 'round';
+    if (this.stage) { c.globalAlpha = 0.35 * alpha; c.strokeStyle = '#000'; c.lineWidth = 3; draw(p => this.toScreen(p[0], p[1])); }
+    c.globalAlpha = alpha; c.strokeStyle = color; c.lineWidth = 2.6; draw(at); if (next) { const [x, y] = at(l[l.length - 1]); c.beginPath(); c.arc(x, y, 5, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 2; c.stroke(); } c.globalAlpha = 1;
+  }
+  /** Burning ground, or how far something reaches: a circle on the floor, this many metres wide to each side. */
+  pool(x: number, y: number, m: number, color: string, alpha = 0.35) {
+    const c = this.ctx; c.beginPath(); for (let k = 0; k <= 40; k++) { const [a, b] = this.toScreen(x + Math.cos((k / 20) * Math.PI) * m * 100, y + Math.sin((k / 20) * Math.PI) * m * 100); if (k) c.lineTo(a, b); else c.moveTo(a, b); }
+    c.globalAlpha = alpha; c.fillStyle = color; c.fill(); c.globalAlpha = Math.min(1, alpha * 2.4); c.strokeStyle = color; c.lineWidth = 1.5; c.stroke(); c.globalAlpha = 1;
   }
 
   /** Somebody died here. fell: whose figure it was and how long ago (ms), so that in 3D they go down. */

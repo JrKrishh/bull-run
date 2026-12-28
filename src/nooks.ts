@@ -10,7 +10,7 @@ export const TABS: Record<Tab, { name: string; k: Nook['k']; views: NookView[]; 
   blind: { name: 'Blind spots', k: 'caught', views: ['def', 'atk', 'post'], what: 'Red floor: the other side stands there, and you see them only when you are close. The arrows are kills on players who were walking the other way.' },
   peek: { name: 'Blind peeks', k: 'peek', views: ['atk', 'def'], what: 'Where players walked out into somebody who stood still and waited.' },
 };
-export const VIEWS: Record<NookView, string> = { def: 'Defense', atk: 'Attack', post: 'After the plant' };
+export const VIEWS: Record<NookView, string> = { def: 'Defence', atk: 'Attack', post: 'After the plant' };
 
 export interface Row { s: Nook; mine: Nook['t'][string] | null; n: number; of: number; usual: number }
 /** One place, and how often this team (null: anybody) used it lately. */

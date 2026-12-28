@@ -1,5 +1,9 @@
 // Shapes of the files prep/ writes into local-data/, and their loaders.
+import type { After } from './after.ts';
+import type { AgentsCheck, Characters, UsedFile } from './agents.ts';
 import type { Said } from './ahead.ts';
+import type { Flights } from './flight.ts';
+import type { More } from './gameplan.ts';
 import type { PlaybookCheck } from './playbook.ts';
 import type { Utility, UtilityCheck } from './utility.ts';
 import type { Moments } from './moments.ts';
@@ -93,6 +97,13 @@ function get<T>(url: string): Promise<T> {
 }
 export const loadIndex = () => get<Index>('/local-data/index.json');
 export const loadNooks = (map: string) => get<NookFile>(`/local-data/nooks/${map}.json`);
+export const loadCharacters = (teamId: string) => get<Characters>(`/local-data/agents/${teamId}.json`);
+export const loadUsed = (teamId: string, map: string) => get<UsedFile>(`/local-data/agents/${teamId}__${map}.json`);
+export const loadAgentsCheck = () => get<AgentsCheck>('/local-data/agents/check.json');
+export const loadAfter = (map: string) => get<After>(`/local-data/after/${map}.json`);
+/** What the game plan takes from "Characters" and "After the plant"; a part that is not there is left out. */
+export const loadMore = async (teamId: string, map: string): Promise<More> => { const [people, used, check, after] = await Promise.all([loadCharacters(teamId), loadUsed(teamId, map), loadAgentsCheck(), loadAfter(map)].map(p => (p as Promise<unknown>).catch(() => null))) as [Characters | null, UsedFile | null, AgentsCheck | null, After | null]; return { people, used, check, after }; };
+export const loadFlights = () => get<Flights>('/local-data/flight.json');
 export const loadMap = (map: string) => get<MapData>(`/local-data/maps/${map}.json`);
 export interface GunRow { gun: string; w: number; l: number; rate: number; usual: number; est: number; edge: number; sure: number; head: number; usualHead: number; hits: number }
 export interface SideFile {

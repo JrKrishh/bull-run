@@ -1,6 +1,8 @@
 // The judges' demo may carry only its own matches: what leaves the full data, on invented rounds.
 import { describe, expect, it } from 'vitest';
-import { fewMoments, fewUtility } from '../prep/demo.ts';
+import { fewAfter, fewMoments, fewUsed, fewUtility } from '../prep/demo.ts';
+import type { After } from '../src/after.ts';
+import { ofKey, ways, type Used, type UsedFile } from '../src/agents.ts';
 import { ROW, type MomentRound, type Moments } from '../src/moments.ts';
 import { playbook } from '../src/playbook.ts';
 import { abilitiesOf, ABILITIES, operator, type Utility } from '../src/utility.ts';
@@ -37,5 +39,18 @@ describe('the playbook in the demo', () => {
   it('carries nothing of the others', () => {
     const { ready, ...rest } = few, text = JSON.stringify(rest); expect(few.casts).toHaveLength(0); expect(few.fights).toEqual([]); expect(ready).toBeTruthy(); expect(text).not.toMatch(/"[VW]\d?"/); expect(text).not.toMatch(/"s[13]"/); expect(few.rounds).toHaveLength(full.rounds.length);
     expect(few.rounds.filter(r => few.games[r.g].id)).toEqual(full.rounds.filter(r => full.games[r.g].teams[0] === 'T'));
+  });
+});
+
+describe('characters and throws in the demo', () => {
+  const used = [1, 2, 3].flatMap(n => [0, 1].map(g => [0, 'sova', 'recon-bolt', 'def', 'in', n === 3 ? 'B' : 'A', g, n, 1000, 1, 0, 0, 1, 0, null, null])) as unknown as Used[], games = [0, 1].map(g => ({ id: `s${g}`, n: 1, date: 'd', team: { id: 'T', name: 'T' }, opp: 'x' }));
+  const F: UsedFile = { games, used, of: Object.fromEntries(['A', 'B', ''].map(s => [ofKey(0, 'sova', 'def', 'in', s), 9])) }, few = JSON.parse(JSON.stringify(fewUsed(F, new Set(['s1-1']), ['A', 'B']))) as UsedFile;
+  it('answers every question as the full file does, with only the packed rounds to watch', () => {
+    for (const site of [undefined, 'A', 'B']) { const q = { who: 0, agent: 'sova', side: 'def' as const, phase: 'in' as const, site }, a = ways(F, q), b = ways(few, q); expect(a.length).toBeGreaterThan(0); expect(b.map(w => ({ ...w, seen: [] }))).toEqual(a.map(w => ({ ...w, seen: [] }))); expect(b.flatMap(w => w.seen).every(s => s[0] === 1)).toBe(true); }
+    expect(few.used).toEqual([]); expect(few.games[0].id).toBe(''); expect(ways(few, { who: 0, agent: 'jett', side: 'def', phase: 'in' })).toEqual([]);
+  });
+  it('takes only the packed plants, and what was thrown at them', () => {
+    const plant = (g: number) => ({ g, n: 1, atk: 0, site: 'A', x: 0, y: 0 }), A = { teams: { T: 'T', U: 'U', V: 'V' }, games: [{ id: 's0', n: 1, teams: ['T', 'U'] }, { id: 's1', n: 1, teams: ['T', 'V'] }], plants: [plant(0), plant(1), plant(1)], throws: [{ p: 0, ab: 'a' }, { p: 2, ab: 'b' }], check: { burn: {} } } as unknown as After, q = fewAfter(A, new Set(['s1-1']));
+    expect(q.games.map(g => g.id)).toEqual(['s1']); expect(q.plants.map(p => p.g)).toEqual([0, 0]); expect(q.throws).toEqual([{ p: 1, ab: 'b' }]); expect(Object.keys(q.teams)).toEqual(['T', 'V']); expect(q.check).toBe(A.check);
   });
 });

@@ -2,6 +2,8 @@
 import { loadDeck, loadIndex, loadMap, titleCase, type Deck, type DrillType, type Index } from './data.ts';
 import { modelRight, runDrill, type Result } from './drill.ts';
 import { evidence, practiceDeck, type Evidence } from './habits.ts';
+import { showAfter } from './afterview.ts';
+import { showCharacters } from './charview.ts';
 import { showFinder } from './finder.ts';
 import { showMatch } from './match.ts';
 import { settle } from './matchup.ts';
@@ -16,9 +18,9 @@ import * as srs from './srs.ts';
 import { app, esc, h, pct, running, saveSel, sel, shell, TYPE_INFO, visit } from './ui.ts';
 import { showUtility } from './utilityview.ts';
 
-const SCREENS = { plan: showPlan, match: showMatch, players: showPlayers, spots: showNooks, walk: showWalk, utility: showUtility, rounds: showRounds, finder: showFinder, setup: showSetup, reads: showReads, board: showBoard };
+const SCREENS = { plan: showPlan, match: showMatch, players: showPlayers, characters: showCharacters, spots: showNooks, walk: showWalk, after: showAfter, utility: showUtility, rounds: showRounds, finder: showFinder, setup: showSetup, reads: showReads, board: showBoard };
 type Screen = keyof typeof SCREENS;
-const GROUPS: Record<string, Screen[]> = { scout: ['players', 'spots', 'walk', 'utility', 'rounds', 'finder'], practice: ['setup', 'reads', 'board'] };
+const GROUPS: Record<string, Screen[]> = { scout: ['players', 'characters', 'spots', 'walk', 'after', 'utility', 'rounds', 'finder'], practice: ['setup', 'reads', 'board'] };
 const last: Record<string, Screen> = { scout: 'players', practice: 'setup' };   // a group opens where you left it
 let now: Screen = 'plan';
 function renderWho() {

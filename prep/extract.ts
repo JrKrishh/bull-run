@@ -47,7 +47,7 @@ export interface Game {
 
 const GUN_RANK = ['operator', 'odin', 'outlaw', 'marshal', 'vandal', 'phantom', 'guardian', 'bulldog', 'ares', 'judge', 'bucky',
   'spectre', 'stinger', 'sheriff', 'ghost', 'frenzy', 'shorty', 'classic'];
-const GUNS = new Set(GUN_RANK);
+export const GUNS = new Set(GUN_RANK);
 const r1 = (v: number) => Math.round(v);
 
 /**

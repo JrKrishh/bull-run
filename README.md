@@ -6,7 +6,7 @@
 
 Pick your team, the opponent and the map at the top; every page follows that one choice. The first page is the short version: what sets this opponent apart, in up to four numbers, and one thing to do in each part of the round. Behind it is the plan in four parts: when they attack, when you attack, after the plant, and what they can read in *you*.
 
-The menu has four places. **Game plan** says what to do. **Call the match** tests the app on a match that was already played. **Scout** is the evidence: Players, Spots, Walk in, Playbook, All rounds, Where are they? **Practice** is for learning the reads yourself, and starts with one button.
+The menu has four places. **Game plan** says what to do. **Call the match** tests the app on a match that was already played. **Scout** is the evidence: Players, Characters, Spots, Walk in, After the plant, Playbook, All rounds, Where are they? **Practice** is for learning the reads yourself, and starts with one button.
 
 1. **What they will probably do.** Every habit is a forecast for the **next** match, not a count of the past: where their early utility sends them, which way they come in, how soon they hit, who holds the Operator, where each defender sets up, who throws the first smoke and from where.
 2. **What works against it.** Before the strategist may recommend anything, that advice was measured on every round in the data, and had to hold in the early matches *and* again in the later ones. Of 26 common pieces of advice, 9 held up. The other 17 are listed as not proven or thrown out, and the strategist may not recommend the ones that were thrown out, such as faking first, splitting, hitting fast, pushing up, moving people early, or hitting the site they lose most.
@@ -26,16 +26,20 @@ No model installed? The plan still works: the same evidence written out in plain
 
 **Players** shows both teams on one map, five at once or one by one: where they set up, where their crosshair points and how far, which areas they peek, where they stand for each smoke and when it goes up, their way into each site, and where they hold as a site is hit and after the plant. Every spot is numbered on the map and opens its real rounds. "Movement and guns" has the rest: where they go next, where they die, how they do with each gun, and the team's strategies. **Practice** turns the opponent's rounds into drills for players who want to learn the reads, with spaced repetition, a model to beat, a before-and-after test and a coach board.
 
+**Characters** answers "who will they pick, and what will they do with it?" For both teams: who each player picks on this map and how often such a pick came again, what they do more or less often than others on the same character, which ability they use from where in the opening, on the way into a site and after the plant (as the others come and in the retake on defence), with the rounds to watch, and which guns they buy, win with and lose with. "All five" puts a team's way into one site in order: this smoke first, then this flash, then the entry. Results by character are shown as a count and nothing more, because they did not carry over.
+
 **Spots** shows the places that matter on the map, for the opponent, for your own team or for all teams, each with how often it was used, by whom, and the real rounds:
 
-- **Camp spots**: where players stay for five seconds or more, on defense and after the plant. The floor they can see from there lights up.
+- **Camp spots**: where players stay for five seconds or more, on defence and after the plant. The floor they can see from there lights up.
 - **Hiding spots**: camp spots that you see only from six metres or less as you walk up.
 - **Blind spots**: floor where the other side stands and you see them late, in red, and the places kills came from while the victim was walking the other way.
 - **Blind peeks**: where players walked out into somebody who stood still and waited, how often with nothing thrown first, and who won.
 
-"Stand here" puts you in the spot, with the walls around you. "See it walking in" puts you where many first saw it. Where a team's own camp spot has a line in yellow, it is one that is likely to come back: "expect it in 4 of 10 matches, 2 of 10 for a usual team". Only defense gets that line, because after the plant nothing came back.
+"Stand here" puts you in the spot, with the walls around you. "See it walking in" puts you where many first saw it. Where a team's own camp spot has a line in yellow, it is one that is likely to come back: "expect it in 4 of 10 matches, 2 of 10 for a usual team". Only defence gets that line, because after the plant nothing came back.
 
 **Walk in** takes you into a site at head height along a real way in: of all the walks into that site, the one most like the others, with the share of players who come that way. Every place the opponent camps at stands on the map as a figure and shows up when it would come into view. The list beside it is a checking order: "After 23 m: on your left, 5 m away". Red means you see it late, from eight metres or less or behind your back, and the places this way never shows are listed at the end. It works for attacks and for retakes, and for your own team, to see what others can check. The same corners are a call in the game plan, "Clear where they camp".
+
+**After the plant** shows where they plant, what is thrown at the spike and from where, how it flies and how long the ground stays blocked, where Nanoswarms lie, and where each of them waits. "Throw it" plays the flight on the 3D map with a clock, "Stand where they stood" shows the spike from the thrower's place, and the card beside it says when a throw comes, when to let go, and by when a defuse has to start.
 
 **Playbook** opens with their **set plays**: two or more abilities that a team throws together, from the same spots at the same time, in the opening of round after round. Each play is drawn step by step on the map, with a clock you can run and where their five stood in the rounds it was used. Beside it: how often, how often other teams do the same, what to expect next match, how often the rest followed once the first two were out, where it went, which agents it needs, and the real rounds. Look at your own team there too: that is what the opponent can prepare for.
 
@@ -72,7 +76,7 @@ Claude and the GPU job get the evidence list only (habit sentences and player na
 
 **The trained model** behind "Call the match" is optional too: `npm run train` after `npm run prep`. It needs Python with PyTorch and a graphics card with 4 GB, takes about two hours, and trains only on this machine: the data and the weights never leave it. Without it the app calls the match by search alone.
 
-**A demo for the judges.** `npm run demo` (5 to 13 min, after `npm run prep` and `npm run plans`) packs one real series into plain files that need no server, no AI and none of the original data: Cloud9 GC against SEN Otters on Lotus and Split, 20 of the 2,075 matches, in `local-data/demo/`. `npm run demo:open` shows it at http://localhost:5401, and any other file server does too. All nine screens work, and a line under the menu says on each what is different from the full version. What the app counts from every team's matches is counted beforehand and only the results go in, and so does what the trained model says: the demo has no other team's rounds and no weights in it. It is made from licensed data like everything in `local-data/`: never commit it, show it for judging only, and take it down when the judging ends.
+**A demo for the judges.** `npm run demo` (5 to 13 min, after `npm run prep` and `npm run plans`) packs one real series into plain files that need no server, no AI and none of the original data: Cloud9 GC against SEN Otters on Lotus and Split, 20 of the 2,075 matches, in `local-data/demo/`. `npm run demo:open` shows it at http://localhost:5401, and any other file server does too. All eleven screens work, and a line under the menu says on each what is different from the full version. What the app counts from every team's matches is counted beforehand and only the results go in, and so does what the trained model says: the demo has no other team's rounds and no weights in it. It is made from licensed data like everything in `local-data/`: never commit it, show it for judging only, and take it down when the judging ends.
 
 Set `STL_DATA_DIR` if the data lives elsewhere. `npm run prep` also downloads the community callout table (place names and minimap orientation) from valorant-api.com once.
 
@@ -185,7 +189,7 @@ Teams that use more early utility, have fewer Operators, fight earlier or stay c
 | Rounds after a play had been shown in the same match | 16.6% | **23.7%** | before it was shown: said 9.5%, came 7.0% |
 | On attack: the site the play went to most | | **53%** | the team's usual site 44% |
 
-So a play is worth preparing for and worth calling out at the second ability, and once you have seen it today it is likelier still. It is only a hint at the site. Against the same team's other full buys in the same match it wins no more on attack (−4.6 ±4.8 points, then +0.2 ±4.4); on defense it may (+5.4 ±4.5, then +3.7 ±4.1), which is not proven, so the app does not say it. What a team throws for the hit itself hardly ever comes back as a set.
+So a play is worth preparing for and worth calling out at the second ability, and once you have seen it today it is likelier still. It is only a hint at the site. Against the same team's other full buys in the same match it wins no more on attack (−4.6 ±4.8 points, then +0.2 ±4.4); on defence it may (+5.4 ±4.5, then +3.7 ±4.1), which is not proven, so the app does not say it. What a team throws for the hit itself hardly ever comes back as a set.
 
 **How a team reacts is not a habit you can plan on.** Tested on the 40–70% stretch and left out: how early defenders rotate, how many come within 8 seconds of the hit, whether they move when two abilities go to the other site, how fast they retake, how far attackers stand off the site after the plant. A team's own past was no better than the usual of the map (correlation with its next match 0.07 or less). Where a team plants and where a player stands after the plant follow the map too: the usual spot was right more often than their own.
 
@@ -230,6 +234,42 @@ How a player fights does carry over. Gaps to others on the same agent, later mat
 No holding spot won more rounds in both periods, on any of the steps, so the app never names a "best spot". Neither did Phantom against Vandal by distance.
 
 **What the data does not have:** a crosshair track. "Crosshair" and "peek" here are the line and the distance between both players at the first hit of a fight; standing still before it counts as holding, walking into it as a peek. Where a smoke lands is not recorded either, only where the thrower stood, which way they looked, and when. The screen says both.
+
+## Where does a throw come down?
+
+GRID records who threw what, from where and which way they aimed. It does not say where it landed. `prep/flight.ts` works that out: it flies each throw through the measured map, with walls, floor, bounces and fuse, and fits speed, drop and bounce for each ability on the throws that hurt somebody in the first 70% of matches. Then it is asked where the throws of the last 30% came down, and the answer is compared with where the hurt players stood.
+
+| Later throws that hurt somebody | Victim inside the worked-out circle | Within 2 m more | With only the aim and the usual distance |
+|---|---|---|---|
+| Hot Hands (648) | **66%** | 86% | 33% |
+| Incendiary (319) | **66%** | 83% | 21% |
+| Snake Bite (1,799) | **62%** | 84% | 24% |
+| Special Delivery (324) | **60%** | 76% | 29% |
+| Mosh Pit (44) | **55%** | 75% | 39% |
+| Nanoswarm (199) | **54%** | 75% | 15% |
+| Frag (253) | **54%** | 80% | 24% |
+| Paint Shells (1,682) | **47%** | 66% | 20% |
+
+Those later matches are 2026 series, logged five times a second. In the 2025 series a running thrower's position is up to a second old, so those landings are less sure.
+
+Sova's Shock Bolt can be drawn and bounced in twelve ways, and the data does not say which. For 64% of the later hits one of the twelve explains the place and the time; by luck it would be 4%. The screen says for every throw how it knows: somebody was hurt there, worked out, the same throw hurt somebody another time, or only likely.
+
+**What it says about the spike.** Over all teams, a throw onto the spike is 7 times as likely right after a defuse is started, and it comes down 3.4 s after the start (mostly 1.6 to 6.2). It hurt a defender in 80% of cases when the defuser stayed on, in 38% when they had let go. A quick tap does not draw it more often than a long one (11%), so "fake the defuse" is not advice here. And it is not a round winner: attackers won 70% of the rounds with such a throw, and 68% of rounds with the same time and players left.
+
+## Picks and abilities last, results by character do not
+
+| Checked on later matches | |
+|---|---|
+| The same pick on a map again, after once in a row | 68% |
+| After four or five times in a row | 81% |
+| After six or more | **84%** |
+| Uses an ability more or less than others on the character: said 13 points | **came 10**, on the side said in 79% of 150 |
+| Opens half of the rounds or more with the same ability from the same place | came again in 39% of rounds |
+| Goes into a site with the same ability from the same place: counted in 43% | came again in 21% |
+| Same favourite gun | 161 of 215 players |
+| Wins more with one character than with their others | **did not carry over** (rounds −0.11, fights −0.01) |
+
+So the plan uses picks, openers and ability habits, with the number that came true later. The way into a site is shown as film to learn from, with the 21% beside it. A player's win rate with a character is only a count.
 
 ## In a timeout, what should change?
 

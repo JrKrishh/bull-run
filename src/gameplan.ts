@@ -2,6 +2,8 @@
 // against it (plays measured on every round). It builds the evidence list, writes a plain plan from it without any AI, and
 // checks every call an AI writes against the same evidence. Used by the app and by the strategist server.
 import { titleCase, type Deck, type ForecastFile, type Habit, type Job, type MapData, type NookFile, type Trait, type WayId } from './data.ts';
+import { near as nearest, places, plantsOf, type After } from './after.ts';
+import { next, opener, THEN, WHEN, ways as waysOf, type AgentsCheck, type Characters, type UsedFile } from './agents.ts';
 import { abilityName } from './habits.ts';
 import { camps, HIDDEN, inTen, placeOf } from './nooks.ts';
 
@@ -23,6 +25,8 @@ export interface Call { phase: Phase; title: string; do: string; why: string; ci
 export interface Plan { writer: string; idea: string; calls: Call[]; check?: { written: number; first: number; fixed: number; dropped: string[] } }
 /** What sort of evidence this is: each play on its own, the rest by the first word of the key. */
 export const sortOf = (e: Pick<Evidence, 'key'>) => (e.key.startsWith('play:') ? e.key : e.key.split(':')[0]);
+/** What the plan takes from "Characters" and "After the plant". Any part may be missing. */
+export interface More { people?: Characters | null; used?: UsedFile | null; check?: AgentsCheck | null; after?: After | null }
 export interface Pack { us: string; them: string; map: string; games: number; evidence: Evidence[]; names: string[]; places: string[] }
 
 const pc = (v: number) => `${Math.round(100 * v)}%`, sg = (v: number) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)}` : '0'), and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]);
@@ -76,7 +80,7 @@ function steady(deck: Deck, min: number) {
     .filter(h => h.kind !== 'stand' || h.p - h.usual >= OWN).filter(h => !/^(?:start|stand|smoke)/.test(h.kind) || (!placed.has(h.kind + h.who) && !!placed.add(h.kind + h.who)));
 }
 
-export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapData, F: ForecastFile, nooks: NookFile | null = null): Pack {
+export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapData, F: ForecastFile, nooks: NookFile | null = null, more: More = {}): Pack {
   const evidence: Evidence[] = [], n: Record<string, number> = {};
   const add = (group: Group, phase: Phase | null, key: string, brief: string, text: string, chip: string, more: Partial<Evidence> = {}) => {
     const L = { them: 'T', you: 'Y', works: 'W', leans: 'L', out: 'X' }[group]; n[L] = (n[L] ?? 0) + 1;
@@ -143,6 +147,35 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
     add('them', 'attack', `camp:${at}`, `Defending, ${who ?? 'one of them'} often stays at ${at}, more than other teams do${near ? '; you only see that corner from close by' : ''}.`, `Defending, they stayed at ${at} for 5 seconds or more in ${r.n} of ${r.of} rounds${who ? `, mostly ${who}` : ''}: expect it in ${inTen(p)} matches (any team: ${inTen(usual)}).${near ? ` Walking up, you see it from ${s.see} m.` : ''}`, `Camps at ${s.out}`,
       { side: 'def', p, spot: { x: s.x, y: s.y, name: s.out }, seen: r.mine!.seen, odd: (p - usual) / 0.15, so: `Check ${s.out} before you walk past it.`, vs: `${pc(p)}, others ${pc(usual)}, once a match`, ...(s.tx == null ? {} : { line: { x: s.x, y: s.y, tx: s.tx, ty: s.ty! } }) });
   }
+
+  // Characters: who they will most likely pick, how they open rounds and what they use more or less than others on the same one.
+  const { people, used, check, after } = more, on = new Set(them.roster.map(p => p.name)), sites = [...new Set(map.callouts.filter(c => / Site$/.test(c.name)).map(c => c.name[0]))].sort();
+  const here = (id: string, num: number) => them.games.findIndex(g => g.seriesId === id && g.gameNumber === num), film = (l: [number, number, number][], games: { id: string; n: number }[], x: number, y: number): Habit['seen'] => l.flatMap(([g, r, ms]) => { const i = here(games[g].id, games[g].n); return i < 0 ? [] : [[i, r, x, y, ms] as Habit['seen'][number]]; }).sort((a, b) => a[0] - b[0]);
+  if (people && check) {
+    const five = people.five.flatMap((p, who) => { const pick = on.has(p.name) ? next(p, them.map, check) : null; return pick ? [{ p, who, pick }] : []; }), sure = five.filter(q => q.pick.run >= 4).sort((a, b) => b.pick.run - a.pick.run);
+    if (sure.length) { const ps = sure.map(q => pc(q.pick.p)); add('them', null, 'picks', `Most likely the same characters again here: ${sure.map(q => `${q.p.name} (${titleCase(q.pick.agent)})`).join(', ')}.`, `Most likely picks here: ${sure.map(q => `${q.p.name} ${titleCase(q.pick.agent)} (${q.pick.run} times in a row)`).join(', ')}. After that many, the same pick came again ${[...new Set([ps.at(-1), ps[0]])].join(' to ')} of the time in later matches.`, `Same picks: ${sure.length} of 5`); }
+    if (used) for (const side of ['atk', 'def'] as const) five.flatMap(q => waysOf(used, { who: q.who, agent: q.pick.agent, side, phase: 'open' }).filter(opener).slice(0, 1).map(w => ({ ...q, w }))).sort((a, b) => b.w.k / b.w.of - a.w.k / a.w.of).slice(0, 2).forEach(({ p, pick, w }) => {
+      const at = nearest(map.callouts, w.x, w.y), what = `${p.name} (${titleCase(pick.agent)}) opens ${side === 'atk' ? 'attack' : 'defence'} rounds with ${abilityName(w.ab)} from ${at}`;
+      add('them', side === 'atk' ? 'defend' : 'attack', `open:${p.name}:${w.ab}`, `${what} more often than not.`, `${what}, ${WHEN.open(w.rel)}: ${w.k} of ${w.of} rounds so far. Openers counted that often came again in ${pc(check.first.late)} of the rounds of the next match.`, `${p.name} ${abilityName(w.ab)}: ${at}`, { side, p: check.first.late, spot: { x: w.x, y: w.y, name: at }, seen: film(w.seen, used.games, w.x, w.y) });
+    });
+    five.flatMap(({ p, pick }) => (p.characters.find(c => c.agent === pick.agent)?.use ?? []).filter(u => u.stands).map(u => ({ p, pick, u, far: Math.abs(u.expect - u.usual) }))).sort((a, b) => b.far - a.far).filter((q, i, l) => l.findIndex(z => z.p === q.p) === i).slice(0, 4).forEach(({ p, pick, u, far }) => {
+      const up = u.expect > u.usual, what = `${p.name} (${titleCase(pick.agent)}) uses ${abilityName(u.ab)} ${THEN[u.side][u.phase]}`;
+      add('them', u.phase === 'after' ? 'plant' : u.side === 'atk' ? 'defend' : 'attack', `use:${p.name}:${u.ab}`, `${what} ${up ? 'more' : 'less'} often than others with the same character.`, `${what} ${up ? 'more' : 'less'} often than others with the same character: expect ${pc(u.expect)} of the time (others: ${pc(u.usual)}).`, `${p.name} ${abilityName(u.ab)} ${pc(u.expect)}`, { side: u.side, odd: far / 0.1, so: up ? `Expect ${abilityName(u.ab)} from ${p.name} ${THEN[u.side][u.phase]}.` : `${p.name} may still have ${abilityName(u.ab)} later: it comes less often ${THEN[u.side][u.phase]}.`, vs: `${pc(u.expect)}, others ${pc(u.usual)}` });
+    });
+  }
+  // What they throw at a planted spike, from where. Only counted, next to what is known about when such a throw comes down.
+  const lobs = after ? sites.flatMap(site => { const of = plantsOf(after, { team: them.team.id, site, last: 16 }), top = places(after, of).find(p => p.ab !== 'nanoswarm' && new Set(p.seen.map(q => `${q[0]}:${q[1]}`)).size >= 3 && p.who.some(([w, k]) => k >= 2 && on.has(w))); return top ? [{ site, top, plants: of.length }] : []; }) : [];
+  if (after) for (const { site, top, plants } of lobs) {
+    const at = nearest(map.callouts, top.x, top.y), [who, times] = top.who.find(([w]) => on.has(w))!, rounds = new Set(top.seen.map(q => `${q[0]}:${q[1]}`)).size, [tx, ty] = top.show.spike;
+    add('them', 'plant', `throw:${site}`, `After planting ${site}, they have thrown ${abilityName(top.ab)} at the spike from ${at} (${who}).`, `After planting ${site}, they threw ${abilityName(top.ab)} at the spike from ${at} in ${rounds} of ${plants} rounds (${who} ${times === 1 ? 'once' : times === 2 ? 'twice' : `${times} times`}).`, `${abilityName(top.ab)} on ${site}: ${at}`, { side: 'atk', spot: { x: top.x, y: top.y, name: at }, line: { x: top.x, y: top.y, tx, ty }, seen: film(top.seen, after.games, top.x, top.y) });
+  }
+  // A nanoswarm lies there before anybody starts the defuse: another thing to look for.
+  if (after) for (const site of sites) {
+    const of = plantsOf(after, { team: them.team.id, site, last: 16 }), ok = new Set(of), l = after.throws.filter(t => ok.has(t.p) && t.on && t.ab === 'nanoswarm' && on.has(after.games[after.plants[t.p].g].names[t.s])), rounds = new Set(l.map(t => t.p)), by = new Map<string, number>(); for (const p of rounds) { const q = after.plants[p]; for (const n of new Set(l.filter(t => t.p === p).map(t => after.games[q.g].names[t.s]))) by.set(n, (by.get(n) ?? 0) + 1); }
+    const who = [...by].sort((a, b) => b[1] - a[1])[0]; if (!who || rounds.size < 3 || rounds.size / of.length < 0.15) continue; const last = after.plants[l.at(-1)!.p];
+    add('them', 'plant', `swarm:${site}`, `After planting ${site}, they have often had a Nanoswarm waiting at the spike (${who[0]}).`, `After planting ${site}, they had a Nanoswarm at the spike in ${rounds.size} of ${of.length} rounds (${who[0]} in ${who[1]}).`, `Nanoswarm at ${site} spike`, { side: 'atk', spot: { x: last.x, y: last.y, name: `${site} spike` }, seen: film(l.filter((t, i) => l.findIndex(u => u.p === t.p) === i).map(t => { const q = after.plants[t.p]; return [q.g, q.n, q.at + Math.max(0, t.went ?? t.t)]; }), after.games, last.x, last.y) });
+  }
+  if (after && lobs.length) { const { land: l, stay: s, worth: v } = after.check, t = (x: number) => x.toFixed(1); add('works', 'plant', 'land', 'A throw at the spike comes down a few seconds after the defuse is started, and it hurts far less often when the defuser has let go by then.', `Once a defuse is started, a throw at the spike comes down about ${t(l.middle)} seconds later (mostly ${t(l.early)} to ${t(l.late)}). It hurt a defender in ${pc(s.hurt / s.on)} of cases with the defuser still on it, in ${pc(s.offHurt / s.off)} after they had let go. Attackers won ${pc(v.won)} of the rounds with such a throw, ${pc(v.usual)} without.`, `Throw lands after ~${Math.round(l.middle)} s`, { side: 'def' }); }
 
   // The map itself: the usual ways into each site.
   for (const [site, ways] of Object.entries(F.routes[them.map] ?? {})) if (ways.length > 1) {
@@ -216,6 +249,14 @@ export function plainPlan(K: Pack): Plan {
   if (first || late) put('defend', first ? `Expect ${named(first)} first` : `Watch for ${named(late!)} behind you`, [first && `Meet ${named(first)} with two players, not one.`, late && `If ${named(late)} is not in the hit, keep somebody watching behind you.`].filter(Boolean).join(' '),
     `${[first && `${named(first)} ${first.key.startsWith('job:entry') ? 'is the first one on the site' : 'is in their first fight'} more often than an even share`, late && `${named(late)} lurks more often than others`].filter(Boolean).join(', and ')}.`, first, late, first && works('near'));
 
+  // How they open rounds, and what they use more than others with the same character.
+  const abilities = (phase: Phase) => {
+    const open = all('open:').filter(e => e.phase === phase), more = all('use:').filter(e => e.phase === phase && e.brief.includes('more often')).slice(0, 2); if (!open.length && !more.length) return;
+    put(phase, open.length ? 'Know what opens the round' : 'Expect these abilities', [...open.map(e => `Expect ${e.key.split(':')[1]}'s ${abilityName(e.key.split(':')[2])} from ${e.spot!.name}${/before the barriers/.test(e.text) ? ' before the barriers drop' : ' in the first seconds'}.`), ...more.map(e => e.so!)].join(' '),
+      [open.length && 'They have opened more than half of their rounds here that way.', more.length && 'They use these more often than others with the same character, and such differences mostly held in later matches.'].filter(Boolean).join(' '), ...open, ...more);
+  };
+  abilities('defend'); abilities('attack');
+
   const ops = all('op:'), rate = by('opRate');
   if (ops.length || (rate && rate.p! >= 0.25)) put('attack', ops[0] ? `Know ${ops[0].key.split(':')[1]}'s Operator spot` : 'Expect an Operator', `${ops[0] ? `Expect the first Operator fight at ${ops[0].spot!.name}. ` : ''}Nobody crosses it alone: fight it with a teammate close, or leave it.`,
     'With a teammate close, a first death is traded far more often. Utility on the Operator alone, or simply hitting the other site, did not win more rounds.', ops[0], rate, play('tradeAtk'), play('opUtil')?.group === 'out' ? play('opUtil') : undefined, play('offOp')?.group === 'out' ? play('offOp') : undefined);
@@ -239,6 +280,10 @@ export function plainPlan(K: Pack): Plan {
   const holds = all('hold:');
   if (works('retake')) put('plant', 'Retake together, inside 20 seconds', `Start the retake fight early instead of waiting for the perfect setup.${holds.length ? ` Clear ${holds.map(x => `${x.spot!.name} on ${x.key.slice(5)}`).join(', ')} first.` : ''}`,
     'Retakes that began sooner won more, with the same players alive.', works('retake'), works('closer'), ...holds.slice(0, 3));
+  const lobs = all('throw:');
+  if (lobs.length) put('plant', 'Before you defuse, think of the throw', `Look for it from ${lobs.map(e => `${e.spot!.name} on ${e.key.slice(6)}`).join(', ')}. Start the defuse, listen for the throw, and let go before it comes down.`, 'They have thrown at the spike from there, and a throw hurts far less often when the defuser has let go. It saves health; it did not decide rounds by itself.', ...lobs, by('land'));
+  const swarms = all('swarm:');
+  if (swarms.length) put('plant', 'Look for a Nanoswarm at the spike', `Before anybody starts the defuse on ${and(swarms.map(e => e.key.slice(6)))}, look on the floor around the spike and shoot what you find.`, 'They have had one waiting there often enough to look every time.', ...swarms);
   if (play('out')?.group === 'leans') put('plant', 'Your plant: play it from distance', 'Give the spike space and make them come to you.', 'It leaned this way in both periods but is not proven, so treat it as a default, not a rule.', play('out'));
 
   const mine = E.filter(e => e.group === 'you' && e.key !== 'roster'), own = mine.filter(e => e.brief.includes('more than other teams'));

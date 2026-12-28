@@ -41,3 +41,5 @@ Changed in review, by hand: in a replay, where nothing can be ticked, the note n
 - `.run/`: run configurations for the app, the tests and the data prep.
 - `.idea/`: the GRID data and everything built from it (`local-data/`) are excluded folders, so WebStorm neither indexes nor searches them.
 - `.aiignore` and `.junie/AGENTS.md`: the JetBrains AI tools are told to stay out of the licensed data, and unattended runs belong in a copy of the code that has no data in it.
+
+**28 Dec 2026, "After the plant" and "Characters".** The command-line inspection again, over the whole project, with WebStorm closed (3 min). Three new findings, all in that night's code and all fixed: the search for the nearest floor was written a second time in `src/flight.ts` (now `closest` in `src/relief.ts`), the rule for which agent a player really used a second time in `prep/agents.ts` (now `played` in `prep/utility.ts`), and one variable was not needed. After the two rewrites the built files were the same, byte for byte. The inspection was not run again after that.

@@ -22,6 +22,6 @@ export const TYPE_INFO: Record<DrillType, [string, string]> = {
   site: ['Which site?', 'Their attack, paused before they commit'],
   next: ['Where next?', 'A player shows themselves: where are they 10 s later?'],
   aim: ['Which way do they shoot?', 'A player holding a spot: call the angle'],
-  op: ['Where is their Operator?', 'Their defense: where the Op takes its first fight'],
+  op: ['Where is their Operator?', 'Their defence: where the Op takes its first fight'],
   trap: ['Where is the trap?', 'Their sentinel utility, set before the round'],
 };

@@ -3,12 +3,17 @@
 // `node prep/utility.ts` writes the files again from local-data/games in about a minute, without a full prep.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import type { Game } from './extract.ts';
 import type { GameRef } from './predict.ts';
 import { deathTime, econ, landing, loadCallouts, posNear, rounds, sitesOf, type Callout, type Raster } from './round.ts';
 import { attackPlan } from './strategy.ts';
 import { ABILITIES, cast, NEAR, operator, PLACED, roundsOf, SETTING, spotsOf, TURN, unlike, WIDE, type Ask, type Utility, type UtilityCheck } from '../src/utility.ts';
 
 type Building = Omit<Utility, 'casts'> & { casts: number[] };
+/** The agent whose abilities this player used: now and then the file has them down as somebody else. */
+export function played(g: Game, s: number): string {
+  const by = new Map<string, number>(); for (const r of g.rounds) for (const c of r.casts) if (c.s === s && ABILITIES[c.ab]) by.set(ABILITIES[c.ab].agent, (by.get(ABILITIES[c.ab].agent) ?? 0) + 1); const [top] = [...by].sort((a, b) => b[1] - a[1]), said = g.players[s].agent; return top && !by.has(said) && top[1] >= 5 ? top[0] : said;
+}
 export function utility(games: GameRef[], raster: (map: string) => Raster | undefined, callouts: Map<string, Callout[]> = new Map()): Map<string, Utility> {
   const all = new Map<string, Building>(), names = Object.keys(ABILITIES);
   for (const ref of games) {
@@ -16,7 +21,7 @@ export function utility(games: GameRef[], raster: (map: string) => Raster | unde
     let U = all.get(g.map); if (!U) { U = { teams: {}, abilities: names, games: [], rounds: [], fights: [], casts: [] }; all.set(g.map, U); }
     const order = g.teams.flatMap(t => g.players.flatMap((p, i) => (p.team === t.id ? [i] : []))), slot = new Map(order.map((s, i) => [s, i])); if (order.length !== 10) continue;
     // A few files name the wrong agent for a player: the abilities they used say who it was.
-    const agents = order.map(s => { const by = new Map<string, number>(); for (const r of g.rounds) for (const c of r.casts) if (c.s === s && ABILITIES[c.ab]) by.set(ABILITIES[c.ab].agent, (by.get(ABILITIES[c.ab].agent) ?? 0) + 1); const [top] = [...by].sort((a, b) => b[1] - a[1]); return top && !by.has(g.players[s].agent) && top[1] >= 5 ? top[0] : g.players[s].agent; });
+    const agents = order.map(s => played(g, s));
     for (const t of g.teams) U.teams[t.id] = t.name; U.games.push({ id: g.seriesId, n: g.gameNumber, date: g.startedAt, patch: g.patch, teams: [g.teams[0].id, g.teams[1].id], names: order.map(s => g.players[s].name), agents });
     for (const { r, A, D } of rounds(g)) {
       const at = U.rounds.length, op = [A, D].map(l => l.find(s => r.gun[s] === 'operator') ?? -1); U.rounds.push({ g: U.games.length - 1, n: r.n, atk: r.atk === g.teams[0].id ? 0 : 1, buy: [econ(r, A), econ(r, D)], op: op.map(s => slot.get(s) ?? -1) as [number, number], site: attackPlan(r, A, cs, sitesOf(cs)).site ?? undefined, won: r.win === r.atk ? 1 : 0 });
