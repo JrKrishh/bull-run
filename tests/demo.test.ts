@@ -50,7 +50,13 @@ describe('characters and throws in the demo', () => {
     expect(few.used).toEqual([]); expect(few.games[0].id).toBe(''); expect(ways(few, { who: 0, agent: 'jett', side: 'def', phase: 'in' })).toEqual([]);
   });
   it('takes only the packed plants, and what was thrown at them', () => {
-    const plant = (g: number) => ({ g, n: 1, atk: 0, site: 'A', x: 0, y: 0 }), A = { teams: { T: 'T', U: 'U', V: 'V' }, games: [{ id: 's0', n: 1, teams: ['T', 'U'] }, { id: 's1', n: 1, teams: ['T', 'V'] }], plants: [plant(0), plant(1), plant(1)], throws: [{ p: 0, ab: 'a' }, { p: 2, ab: 'b' }], check: { burn: {} } } as unknown as After, q = fewAfter(A, new Set(['s1-1']));
+    const plant = (g: number) => ({ g, n: 1, atk: 0, site: 'A', x: 0, y: 0 }), A = { teams: { T: 'T', U: 'U', V: 'V' }, games: [{ id: 's0', n: 1, teams: ['T', 'U'] }, { id: 's1', n: 1, teams: ['T', 'V'] }], plants: [plant(0), plant(1), plant(1)], throws: [{ p: 0, ab: 'a' }, { p: 2, ab: 'b' }], check: { burn: {} } } as unknown as After, q = fewAfter(A, new Set(['s1-1']), []);
     expect(q.games.map(g => g.id)).toEqual(['s1']); expect(q.plants.map(p => p.g)).toEqual([0, 0]); expect(q.throws).toEqual([{ p: 1, ab: 'b' }]); expect(Object.keys(q.teams)).toEqual(['T', 'V']); expect(q.check).toBe(A.check);
+  });
+  it('brings the places things are thrown from, counted from every match, but no names and rounds of others', () => {
+    const plant = (g: number) => ({ g, n: 1, atk: 0, site: 'A', x: 3000, y: 0, at: 40000 }), hit = (p: number, s: number, x: number) => ({ p, s, ab: 'snake-bite', t: 5000, from: [x, 0, 0], air: 1, how: 'flight', on: true, tap: null, hurt: 0 }), game = (id: string, a: string, names: string) => ({ id, n: 1, teams: [a, 'V'], names: [...names], agents: [] });
+    const A = { teams: {}, games: [game('s0', 'U', 'pqrstfghij'), game('s1', 'T', 'abcdefghij')], plants: [plant(0), plant(1)], throws: [hit(0, 0, 0), hit(1, 0, 100), hit(1, 1, 1500), hit(0, 2, 9000)], check: { burn: {} } } as unknown as After, q = fewAfter(A, new Set(['s1-1']), ['T']);
+    expect(q.ready!.plants).toEqual({ A: 2 }); expect(q.ready!.places.map(p => [p.n, p.who, p.seen, p.show.p])).toEqual([[2, [['', 1], ['a', 1]], [[0, 1, 45000]], 0], [1, [['b', 1]], [[0, 1, 45000]], 0]]);
+    expect(JSON.stringify(q)).not.toMatch(/"[pqrst]"[,\]]/);
   });
 });

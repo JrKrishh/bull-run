@@ -28,7 +28,9 @@ export interface AfterCheck {
   known: { n: number; any: number }; own: { n: number; own: number; others: number };
   burn: Record<string, number>;
 }
-export interface After { teams: Record<string, string>; games: UGame[]; plants: Plant[]; throws: Thrown[]; check: AfterCheck }
+export interface After { teams: Record<string, string>; games: UGame[]; plants: Plant[]; throws: Thrown[]; check: AfterCheck;
+  /** In the judges' demo: the places counted beforehand from everybody's matches, and how many plants each site had (prep/demo.ts). */
+  ready?: { places: Place[]; plants: Record<string, number> } }
 
 /** Seconds from the plant to the explosion, for a whole defuse and for half of one, which is kept. */
 export const FUSE = 45, DEFUSE = 7, HALF = 3.5;

@@ -8,7 +8,7 @@ import { loadCallouts, rounds, sitesOf, type Callout } from './round.ts';
 import { loadMomentFiles } from './train.ts';
 import { planFor } from '../server/strategist.ts';
 import { callTimes, ENOUGH, known, say, type Said } from '../src/ahead.ts';
-import type { After } from '../src/after.ts';
+import { five, places, plantsOf, type After } from '../src/after.ts';
 import { ofKey, ways, type Characters, type Phase, type UsedFile, type Way } from '../src/agents.ts';
 import type { Deck, ForecastFile, GameFile, Index, NookFile } from '../src/data.ts';
 import { ROW, STEP, zones, type Moments } from '../src/moments.ts';
@@ -49,9 +49,12 @@ export function fewUtility(U: Utility, ids: Set<string>, teams: string[], cs: Ca
 /** The spots with the counts of these teams only; what all teams did stays a number. */
 export const fewNooks = (f: NookFile, teams: string[]): NookFile => { const only = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([id]) => teams.includes(id))); return { ...f, teams: only(f.teams), spots: f.spots.map(s => ({ ...s, t: only(s.t) })) }; };
 /** Plants and what was thrown at them, of the packed matches only. What the check says about timing stays a number from all of them. */
-export function fewAfter(A: After, ids: Set<string>): After {
-  const g = new Map(A.games.flatMap((q, i) => (ids.has(`${q.id}-${q.n}`) ? [i] : [])).map((i, k) => [i, k])), p = new Map(A.plants.flatMap((q, i) => (g.has(q.g) ? [i] : [])).map((i, k) => [i, k])), names = new Set([...g.keys()].flatMap(i => A.games[i].teams));
-  return { teams: Object.fromEntries(Object.entries(A.teams).filter(([id]) => names.has(id))), games: [...g.keys()].map(i => A.games[i]), plants: [...p.keys()].map(i => ({ ...A.plants[i], g: g.get(A.plants[i].g)! })), throws: A.throws.flatMap(t => (p.has(t.p) ? [{ ...t, p: p.get(t.p)! }] : [])), check: A.check };
+export function fewAfter(A: After, ids: Set<string>, of: string[]): After {
+  const g = new Map(A.games.flatMap((q, i) => (ids.has(`${q.id}-${q.n}`) ? [i] : [])).map((i, k) => [i, k])), p = new Map(A.plants.flatMap((q, i) => (g.has(q.g) ? [i] : [])).map((i, k) => [i, k])), names = new Set([...g.keys()].flatMap(i => A.games[i].teams)), ours = new Set(of.flatMap(t => five(A, t).names)), sites = [...new Set(A.plants.map(q => q.site))].sort();
+  // Where things are thrown at the spike from needs everybody's matches: counted here, with the names of these ten players only.
+  const ready = { plants: Object.fromEntries(sites.map(s => [s, plantsOf(A, { team: null, site: s }).length])), places: sites.flatMap(s => places(A, plantsOf(A, { team: null, site: s }))).filter(q => q.n >= 2 || q.who.some(([n]) => ours.has(n))).map(q => ({
+    ...q, teams: [], who: q.who.map(([n, c]): [string, number] => [ours.has(n) ? n : '', c]), seen: q.seen.flatMap(([i, n, t]): [number, number, number][] => (g.has(i) ? [[g.get(i)!, n, t]] : [])), show: { ...q.show, p: p.get(q.show.p) ?? -1 } })) };
+  return { ready, teams: Object.fromEntries(Object.entries(A.teams).filter(([id]) => names.has(id))), games: [...g.keys()].map(i => A.games[i]), plants: [...p.keys()].map(i => ({ ...A.plants[i], g: g.get(A.plants[i].g)! })), throws: A.throws.flatMap(t => (p.has(t.p) ? [{ ...t, p: p.get(t.p)! }] : [])), check: A.check };
 }
 /** What "Characters" shows of these five on this map, for every character, side, stretch and site; the rounds to watch are the packed ones. */
 export function fewUsed(F: UsedFile, ids: Set<string>, sites: string[]): UsedFile {
@@ -84,7 +87,7 @@ async function pack(): Promise<void> {
     const cs = callouts.get(map)!, M = all.get(map)!, decks = TEAMS.map(id => read<Deck>(`decks/${id}__${map}.json`)), ids = new Set(decks.flatMap(d => d.games.map(g => `${g.seriesId}-${g.gameNumber}`)));
     info.packed += ids.size; info.maps[map] = { all: M.games.length, packed: ids.size }; if (info.packed > MOST) throw new Error(`${info.packed} matches: too many for a demo`);
     copy(`maps/${map}.json`); put(`nooks/${map}.json`, fewNooks(read<NookFile>(`nooks/${map}.json`), TEAMS)); for (const id of TEAMS) for (const d of ['decks', 'spots', 'profiles']) copy(`${d}/${id}__${map}.json`);
-    const sites = [...new Set(sitesOf(cs).map(c => c.sup))]; put(`after/${map}.json`, fewAfter(read<After>(`after/${map}.json`), ids)); for (const id of TEAMS) put(`agents/${id}__${map}.json`, fewUsed(read<UsedFile>(`agents/${id}__${map}.json`), ids, sites));
+    const sites = [...new Set(sitesOf(cs).map(c => c.sup))]; put(`after/${map}.json`, fewAfter(read<After>(`after/${map}.json`), ids, TEAMS)); for (const id of TEAMS) put(`agents/${id}__${map}.json`, fewUsed(read<UsedFile>(`agents/${id}__${map}.json`), ids, sites));
     const { at, ...few } = fewMoments(M, ids); put(`moments/${map}.json`, few); put(`moments/${map}.bin`, at);
     const { casts, ...book } = fewUtility({ ...read<Utility>(`utility/${map}.json`), casts: new Int16Array(new Uint8Array(readFileSync(path.join(OUT, `utility/${map}.bin`))).buffer) }, ids, TEAMS, cs); put(`utility/${map}.json`, book); put(`utility/${map}.bin`, new Uint8Array(casts.buffer));
     for (const id of ids) {
