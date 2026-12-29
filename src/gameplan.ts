@@ -5,7 +5,9 @@ import { titleCase, type Deck, type ForecastFile, type Habit, type Job, type Map
 import { near as nearest, places, plantsOf, type After } from './after.ts';
 import { next, opener, THEN, WHEN, ways as waysOf, type AgentsCheck, type Characters, type UsedFile } from './agents.ts';
 import { abilityName } from './habits.ts';
+import { KITS, OWNERS } from './kits.ts';
 import { camps, HIDDEN, inTen, placeOf } from './nooks.ts';
+import type { Sort } from './utility.ts';
 
 export type Phase = 'defend' | 'attack' | 'plant' | 'mirror';
 export const PHASES: Record<Phase, string> = { defend: 'When they attack', attack: 'When you attack', plant: 'After the plant', mirror: 'What they will read in you' };
@@ -27,7 +29,8 @@ export interface Plan { writer: string; idea: string; calls: Call[]; check?: { w
 export const sortOf = (e: Pick<Evidence, 'key'>) => (e.key.startsWith('play:') ? e.key : e.key.split(':')[0]);
 /** What the plan takes from "Characters" and "After the plant". Any part may be missing. */
 export interface More { people?: Characters | null; used?: UsedFile | null; check?: AgentsCheck | null; after?: After | null }
-export interface Pack { us: string; them: string; map: string; games: number; evidence: Evidence[]; names: string[]; places: string[] }
+/** five: your players, each with the character they play here. */
+export interface Pack { us: string; them: string; map: string; games: number; evidence: Evidence[]; names: string[]; places: string[]; five: { name: string; agent: string }[] }
 
 const pc = (v: number) => `${Math.round(100 * v)}%`, sg = (v: number) => (v ? `${v > 0 ? '+' : '−'}${Math.abs(v)}` : '0'), and = (l: string[]) => (l.length > 1 ? `${l.slice(0, -1).join(', ')} and ${l.at(-1)}` : l[0]);
 const buyName = (b: string) => (b === 'pistol' ? 'pistol rounds' : `${b} buys`);
@@ -138,7 +141,7 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
   const ways = (them.ways ?? []).map(w => ({ w, q: WAYS[w.id], far: Math.abs(w.value - w.usual) / WAYS[w.id].step })).sort((a, b) => b.far - a.far), room = { atk: 4, def: 4 };
   for (const { w, q, far } of ways) {
     const side = w.id.endsWith('Atk') ? 'atk' : 'def', say = q[w.stands!], num = (v: number) => (q.unit ? `${Math.round(v)} ${q.unit}` : pc(v)); if (num(w.value) === num(w.usual) || (q.unit === 'm' && far < 1) || room[side]-- <= 0) continue; const so = say[2].replace('{w}', w.who);
-    add('them', side === 'atk' ? 'defend' : 'attack', `way:${w.who}:${w.id}`, `${side === 'atk' ? 'Attacking' : 'Defending'}, ${w.who} ${say[0]}.`, `${side === 'atk' ? 'Attacking' : 'Defending'}, ${w.who} ${q.what} ${q.unit ? `about ${num(w.value)} (others: ${num(w.usual)})` : `in ${num(w.value)} of their first fights (others: ${num(w.usual)})`}.`, `${w.who} ${say[1]}`, { side, odd: far, so: `${so[0].toUpperCase()}${so.slice(1)}.`, vs: `${/^peek/.test(w.id) ? 'walks into ' : ''}${num(w.value)}, others ${num(w.usual)}` });
+    add('them', side === 'atk' ? 'defend' : 'attack', `way:${w.who}:${w.id}`, `${side === 'atk' ? 'Attacking' : 'Defending'}, ${w.who} ${say[0]}.`, `${side === 'atk' ? 'Attacking' : 'Defending'}, ${w.who} ${q.what} ${q.unit ? `about ${num(w.value)} (others: ${num(w.usual)})` : `in ${num(w.value)} of their first fights (others: ${num(w.usual)})`}.`, `${w.who} ${say[1]}`, { side, odd: far, so: `${so[0].toUpperCase()}${so.slice(1)}.`, vs: `${/^peek/.test(w.id) ? 'walks into ' : ''}${num(w.value)}, others ${num(w.usual)}`, ...(/^smoke/.test(w.id) ? { seen: them.habits.find(h => h.kind === w.id && h.who === w.who)?.seen } : {}) });
   }
 
   // Corners they keep going back to on defence: only those that came back in later matches too (prep/mapcheck.ts).
@@ -158,9 +161,11 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
       const at = nearest(map.callouts, w.x, w.y), what = `${p.name} (${titleCase(pick.agent)}) opens ${side === 'atk' ? 'attack' : 'defence'} rounds with ${abilityName(w.ab)} from ${at}`;
       add('them', side === 'atk' ? 'defend' : 'attack', `open:${p.name}:${w.ab}`, `${what} more often than not.`, `${what}, ${WHEN.open(w.rel)}: ${w.k} of ${w.of} rounds so far. Openers counted that often came again in ${pc(check.first.late)} of the rounds of the next match.`, `${p.name} ${abilityName(w.ab)}: ${at}`, { side, p: check.first.late, spot: { x: w.x, y: w.y, name: at }, seen: film(w.seen, used.games, w.x, w.y) });
     });
-    five.flatMap(({ p, pick }) => (p.characters.find(c => c.agent === pick.agent)?.use ?? []).filter(u => u.stands).map(u => ({ p, pick, u, far: Math.abs(u.expect - u.usual) }))).sort((a, b) => b.far - a.far).filter((q, i, l) => l.findIndex(z => z.p === q.p) === i).slice(0, 4).forEach(({ p, pick, u, far }) => {
-      const up = u.expect > u.usual, what = `${p.name} (${titleCase(pick.agent)}) uses ${abilityName(u.ab)} ${THEN[u.side][u.phase]}`;
-      add('them', u.phase === 'after' ? 'plant' : u.side === 'atk' ? 'defend' : 'attack', `use:${p.name}:${u.ab}`, `${what} ${up ? 'more' : 'less'} often than others with the same character.`, `${what} ${up ? 'more' : 'less'} often than others with the same character: expect ${pc(u.expect)} of the time (others: ${pc(u.usual)}).`, `${p.name} ${abilityName(u.ab)} ${pc(u.expect)}`, { side: u.side, odd: far / 0.1, so: up ? `Expect ${abilityName(u.ab)} from ${p.name} ${THEN[u.side][u.phase]}.` : `${p.name} may still have ${abilityName(u.ab)} later: it comes less often ${THEN[u.side][u.phase]}.`, vs: `${pc(u.expect)}, others ${pc(u.usual)}` });
+    five.flatMap(({ p, who, pick }) => (p.characters.find(c => c.agent === pick.agent)?.use ?? []).filter(u => u.stands).map(u => ({ p, who, pick, u, far: Math.abs(u.expect - u.usual) }))).sort((a, b) => b.far - a.far).filter((q, i, l) => l.findIndex(z => z.p === q.p) === i).slice(0, 4).forEach(({ p, who, pick, u, far }) => {
+      // Its rounds: where it was used then, or used later instead.
+      const up = u.expect > u.usual, phase = up ? u.phase : u.phase === 'open' ? 'in' : null, uses = used && phase ? waysOf(used, { who, agent: pick.agent, side: u.side, phase }).filter(w => w.ab === u.ab) : [], rounds = uses.flatMap(w => film(w.seen, used!.games, w.x, w.y)).sort((a, b) => a[0] - b[0]).filter((q, i, l) => l.findIndex(z => z[0] === q[0] && z[1] === q[1]) === i);
+      const what = `${p.name} (${titleCase(pick.agent)}) uses ${abilityName(u.ab)} ${THEN[u.side][u.phase]}`;
+      add('them', u.phase === 'after' ? 'plant' : u.side === 'atk' ? 'defend' : 'attack', `use:${p.name}:${u.ab}`, `${what} ${up ? 'more' : 'less'} often than others with the same character.`, `${what} ${up ? 'more' : 'less'} often than others with the same character: expect ${pc(u.expect)} of the time (others: ${pc(u.usual)}).`, `${p.name} ${abilityName(u.ab)} ${pc(u.expect)}`, { side: u.side, odd: far / 0.1, so: up ? `Expect ${abilityName(u.ab)} from ${p.name} ${THEN[u.side][u.phase]}.` : `${p.name} may still have ${abilityName(u.ab)} later: it comes less often ${THEN[u.side][u.phase]}.`, vs: `${pc(u.expect)}, others ${pc(u.usual)}`, ...(rounds.length ? { seen: rounds } : {}) });
     });
   }
   // What they throw at a planted spike, from where. Only counted, next to what is known about when such a throw comes down.
@@ -193,14 +198,14 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
   // What the opponent can read in you.
   if (us) {
     const line = (f: (agent: string) => string) => `Your players: ${us.roster.map(p => `${p.name} (${titleCase(p.agent)}${f(titleCase(p.agent))})`).join(', ')}.`;
-    add('you', null, 'roster', line(a => { const j = AGENTS[a]; return j ? `: ${j}` : ''; }), line(() => ''), 'Your agents');
+    add('you', null, 'roster', line(a => { const l = KITS[a]; return l ? `, ${AGENTS[a]}: ${l.map(t => `${t.name} = ${t.does}`).join('; ')}` : ''; }), line(() => ''), 'Your agents');
     const mine = [...us.habits.filter(h => (h.kind === 'look' || h.kind === 'buy' || h.kind === 'route') && h.n >= 8 && (h.kind !== 'look' || lookSite(h) != null) && h.p >= 0.4), ...steady(us, 0.4)], own = mine.filter(h => h.p - h.usual >= 0.08);
     // Nothing of your own that stands out is good news: show the steadiest shared habits instead.
     if (own.length) own.sort((a, b) => b.p + 2 * (b.p - b.usual) - (a.p + 2 * (a.p - a.usual))).slice(0, 6).forEach(h => habit('you', h));
     else mine.sort((a, b) => b.p - a.p).slice(0, 2).forEach(h => habit('you', h));
   }
   const names = [...new Set([...them.roster, ...(us?.roster ?? [])].map(p => p.name).concat(them.habits.flatMap(h => h.who ?? []), (us?.habits ?? []).flatMap(h => h.who ?? [])))];
-  return { us: usName, them: them.team.name.replace(/ \(\d+\)$/, ''), map: them.map, games: them.games.length, evidence, names, places: [...new Set(map.callouts.map(c => c.name))] };
+  return { us: usName, them: them.team.name.replace(/ \(\d+\)$/, ''), map: them.map, games: them.games.length, evidence, names, places: [...new Set(map.callouts.map(c => c.name))], five: (us?.roster ?? []).map(p => ({ name: p.name, agent: titleCase(p.agent) })) };
 }
 
 /** What sets this opponent apart, strongest first: one line per player and per kind of habit, so the list does not say one thing twice. */
@@ -213,8 +218,9 @@ export function different(K: Pack, most = 4): Evidence[] {
 
 /** The evidence a question is about, by its words: instant, and all there is without a writer. Rare words count most. */
 const SAME: [RegExp, string][] = [[/\b(?:op|awp|sniper)\b/g, 'operator'], [/\b(?:lurk\w*|flank\w*)/g, 'lurk'], [/\bpost-?plant/g, 'after plant'], [/\b(?:sentinel|setup|set-up)\w*/g, 'sets'], [/\b(?:eco|force)\w*/g, 'buys'], [/\b(?:trade|trading)\b/g, 'traded'], [/\b(?:entry|entries|duel\w*)/g, 'first fight'], [/\b(?:rotat\w+|stack\w*)/g, 'move people early'], [/\b(?:fak(?:e|es|ing)|bluff\w*)\b/g, 'show another site first'], [/\bweak\w*/g, 'lost most often']];
-const SKIP = new Set('the and for are how what who when where why with they their them our you your should can could would will does did not this that from have has get gets into about against than then there most more often usually best way play team map round rounds match if we do is it in on at of to'.split(' '));
+const SKIP = new Set('player the and for are how what who when where why with they their them our you your should can could would will does did not this that from have has get gets into about against than then there most more often usually best way play team map round rounds match if we do is it in on at of to'.split(' '));
 export function search(K: Pack, question: string, most = 4): Evidence[] {
+  if (/\b(?:our|us|we)\b/i.test(question) && /\b(?:habits?|patterns?|read|predict\w*|scout\w*)\b/i.test(question)) return K.evidence.filter(e => e.group === 'you' && e.key !== 'roster').slice(0, most);   // about ourselves
   const words = (s: string) => SAME.reduce((t, [a, b]) => t.replace(a, b), s.toLowerCase()).match(/[a-z0-9/]+/g)?.map(w => (w.length > 4 ? w.replace(/(?:ing|es|s)$/, '') : w)) ?? [];
   const site = [...question.matchAll(/(?<![\w'])([A-C])(?![\w'])/g)].filter(q => q[1] !== 'A' || q.index > 0).map(q => q[1]), want = [...new Set(words(question))].filter(w => w.length > 2 && !SKIP.has(w));
   const docs = K.evidence.map(e => ({ e, has: new Set(words(`${e.text} ${e.brief} ${e.chip} ${e.so ?? ''}`)) })), rare = (w: string) => Math.log(1 + docs.length / (1 + docs.filter(d => d.has.has(w)).length));
@@ -228,17 +234,24 @@ export function plainPlan(K: Pack): Plan {
   const cite = (...es: (Evidence | undefined)[]) => es.filter(e => e != null).map(e => e.id), play = (id: string) => by(`play:${id}`);
   const works = (id: string) => (play(id)?.group === 'works' ? play(id) : undefined);
   const put = (phase: Phase, title: string, act: string, why: string, ...es: (Evidence | undefined)[]) => { const c = cite(...es); if (c.length) calls.push({ phase, title, do: act, why, cites: c }); };
+  // Which of your five carries something for the job: the first of each, in the order of the sorts asked for.
+  const own5 = E.find(e => e.group === 'you' && e.key === 'roster'), hand = (word: 'and' | 'or', ...sorts: Sort[]) => {
+    const l = sorts.flatMap(s => K.five.flatMap(p => (KITS[p.agent] ?? []).filter(t => t.sort === s).map(t => ({ who: p.name, name: t.name })))).filter((t, i, a) => a.findIndex(u => u.who === t.who) === i).slice(0, 3).map(t => `${t.who}'s ${t.name}`);
+    return l.length > 1 ? `${l.slice(0, -1).join(', ')} ${word} ${l.at(-1)}` : l[0] ?? '';
+  };
   const looks = all('look:'), routes = all('route:'), full = by('buy:full'), pistol = by('buy:pistol'), site = (e: Evidence) => e.spot!.name, routeTo = (s: string) => routes.find(r => r.key === `route:${s}`);
 
   if (looks.length) put('defend', 'Read where their utility goes', `Call out where most of their early utility lands. ${looks.map(l => `Toward ${site(l)}: expect ${site(l)}.`).join(' ')} Get that side's utility ready, but keep your setup.`,
     `Their utility gives the site away before they commit.${play('rotate')?.group === 'out' ? ' Moving extra defenders there early did not win teams more rounds.' : ''}`, ...looks.slice(0, 3), play('rotate')?.group === 'out' ? play('rotate') : undefined);
   const main = full ? routeTo(site(full)) : routes[0], way = main?.spot?.name;
-  if (works('arrive') || works('near')) put('defend', way ? `Break the hit at ${way}` : 'Break the hit as it arrives', `Hold utility back for the moment they show${way ? ` at ${way}` : ''}, and keep a second defender close enough to fight with the first.`,
-    `Utility used as the hit arrives and one more body nearby both held up in earlier and later matches. Utility spent there early did not.`, main, by('pace'), works('arrive'), works('near'), play('soon')?.group === 'out' ? play('soon') : undefined);
+  const stall = hand('and', 'stall', 'flash');
+  if (works('arrive') || works('near')) put('defend', way ? `Break the hit at ${way}` : 'Break the hit as it arrives', `Hold ${stall || 'utility'} back for the moment they show${way ? ` at ${way}` : ''}, and keep a second defender close enough to fight with the first.`,
+    `Utility used as the hit arrives and one more body nearby both held up in earlier and later matches. Utility spent there early did not.`, main, by('pace'), works('arrive'), works('near'), play('soon')?.group === 'out' ? play('soon') : undefined, stall ? own5 : undefined);
   if (pistol && pistol.p! >= 0.45) put('defend', `Pistol: lean ${site(pistol)}`, `Set the pistol round up for ${site(pistol)} first.`, 'Their pistol rounds go there more than anywhere else.', pistol, routeTo(site(pistol)));
 
-  if (works('stillDef') || works('usedDef')) put('defend', 'Make them walk into you', `${works('stillDef') ? 'Stand still for the first fight and let them come. ' : ''}${works('usedDef') ? 'Have an ability ready to throw at them just before it.' : ''}`.trim(),
-    `Both went with more rounds won, in earlier and in later matches.${play('backDef')?.group === 'out' ? ' Moving to a new spot after you showed one made no difference.' : ''}`.replace(/^Both/, works('stillDef') && works('usedDef') ? 'Both' : 'It'), works('stillDef'), works('usedDef'), play('backDef')?.group === 'out' ? play('backDef') : undefined);
+  const meet = hand('or', 'flash', 'recon', 'stall');
+  if (works('stillDef') || works('usedDef')) put('defend', 'Make them walk into you', `${works('stillDef') ? 'Stand still for the first fight and let them come. ' : ''}${works('usedDef') ? `Have ${meet || 'an ability'} ready to use on them just before it.` : ''}`.trim(),
+    `Both went with more rounds won, in earlier and in later matches.${play('backDef')?.group === 'out' ? ' Moving to a new spot after you showed one made no difference.' : ''}`.replace(/^Both/, works('stillDef') && works('usedDef') ? 'Both' : 'It'), works('stillDef'), works('usedDef'), play('backDef')?.group === 'out' ? play('backDef') : undefined, works('usedDef') && meet ? own5 : undefined);
   const same = (l: Evidence[], f: (e: Evidence) => string) => [...new Set(l.map(f))].map(k => l.filter(e => f(e) === k));
   const stands = all('stand:').slice(0, 3), smokeA = all('smokeAtk:')[0];
   if (stands.length || smokeA) put('defend', 'Know where they stand in a hit', `${same(stands, e => `${e.key.split(':')[2]}|${e.spot!.name}`).map(l => `When they hit ${l[0].key.split(':')[2]}, look for ${and(l.map(e => e.key.split(':')[1]))} at ${l[0].spot!.name}.`).join(' ')}${smokeA ? ` Their first smoke comes from ${smokeA.key.split(':')[1]} at ${smokeA.spot!.name}.` : ''}`.trim(),
@@ -266,8 +279,8 @@ export function plainPlan(K: Pack): Plan {
   if (works('empty')) put('attack', 'Count defenders, then pick the site', `Do not call the site before the round.${starts.length ? ` Check first for ${starts.map(s => `${s.key.split(':')[1]} at ${s.spot!.name}`).join(', ')}.` : ''} Hit where fewer of them are close.`,
     `Every defender fewer near the site helped.${play('weak')?.group === 'out' ? ' Picking the site a team lost most often before did not hold up.' : ''}`, works('empty'), ...starts, play('weak')?.group === 'out' ? play('weak') : undefined);
   const aims = all('aim:').slice(0, 3), smokeD = all('smokeDef:')[0];
-  if (aims.length) put('attack', 'Stay out of their crosshairs', `${same(aims, e => e.spot!.name).map(l => { const to = l[0].text.match(/go toward (.+?), mostly/)?.[1]; return `${and(l.map(e => e.key.slice(4)))} at ${l[0].spot!.name}: the crosshair is most likely ${to ? `toward ${to}` : `on ${l[0].spot!.name} itself`}.`; }).join(' ')} Send an ability at the place where they stand${aims.some(e => /most likely watch/.test(e.brief)) ? ', not where they look,' : ''} before you show.`,
-    `Fights from these spots most often go that way, whoever holds them.${play('usedAtk')?.group === 'leans' ? ' An ability just before won more of the fights, though not provably more rounds.' : ''}`, ...aims, play('usedAtk')?.group === 'leans' ? play('usedAtk') : undefined);
+  if (aims.length) put('attack', 'Stay out of their crosshairs', `${same(aims, e => e.spot!.name).map(l => { const to = l[0].text.match(/go toward (.+?), mostly/)?.[1]; return `${and(l.map(e => e.key.slice(4)))} at ${l[0].spot!.name}: the crosshair is most likely ${to ? `toward ${to}` : `on ${l[0].spot!.name} itself`}.`; }).join(' ')} Use ${meet || 'an ability'} on the place where they stand${aims.some(e => /most likely watch/.test(e.brief)) ? ', not where they look,' : ''} before you show.`,
+    `Fights from these spots most often go that way, whoever holds them.${play('usedAtk')?.group === 'leans' ? ' An ability just before won more of the fights, though not provably more rounds.' : ''}`, ...aims, play('usedAtk')?.group === 'leans' ? play('usedAtk') : undefined, meet ? own5 : undefined);
   const corners = all('camp:'), dark = corners.filter(e => e.brief.includes('close by'));
   if (corners.length) put('attack', 'Clear where they camp', `Check these before you walk past: ${corners.map(e => e.key.slice(5)).join('; ')}.${dark.length ? ` You only see ${and(dark.map(e => e.spot!.name))} from close by, so nobody goes round the corner there alone.` : ''}`, 'They stay in these corners more than other teams do, and corners like these did come back in later matches.', ...corners, dark.length ? play('tradeAtk') : undefined);
   if (smokeD) put('attack', `Find ${smokeD.key.split(':')[1]} by the first smoke`, `When their first smoke goes up, look for ${smokeD.key.split(':')[1]} at ${smokeD.spot!.name}.`, 'It has come from there often enough to plan for.', smokeD, by(`way:${smokeD.key.split(':')[1]}:smokeDef`));
@@ -304,7 +317,7 @@ const [FIRST, INFO, SMOKE, HOLD] = ['entry', 'info', 'smokes', 'flank'];
 const AGENTS: Record<string, string> = {
   Iso: FIRST, Jett: FIRST, Neon: FIRST, Phoenix: FIRST, Raze: FIRST, Reyna: FIRST, Waylay: FIRST, Yoru: FIRST,
   Breach: INFO, Fade: INFO, Gekko: INFO, 'KAY/O': INFO, Skye: INFO, Sova: INFO, Tejo: INFO,
-  Astra: SMOKE, Brimstone: SMOKE, Clove: SMOKE, Harbor: SMOKE, Omen: SMOKE, Viper: SMOKE,
+  Astra: SMOKE, Brimstone: SMOKE, Clove: SMOKE, Harbor: SMOKE, Miks: SMOKE, Omen: SMOKE, Viper: SMOKE,
   Chamber: HOLD, Cypher: HOLD, Deadlock: HOLD, Killjoy: HOLD, Sage: HOLD, Veto: HOLD, Vyse: HOLD,
 };
 /** Words for advice that was tested. If the data threw it out, a call may only mention it to say no. */
@@ -316,6 +329,17 @@ const NO = /(?:\bdon['’]t|\bdo not|\bnot\b|\bnever\b|\bno\b|\bskip\b|\bwithout
 const short = (K: Pack) => (/^(?:the|team)$/i.test(K.them.split(' ')[0]) ? K.them : K.them.split(' ')[0]);
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const has = (text: string, name: string) => new RegExp(`(?<![\\w/])${esc(name)}(?![\\w/])`).test(text);
+/** Does it speak of this ability? Several are ordinary words too: "Seize the site" at the start of a sentence is not Fade's Seize. */
+const uses = (part: string, ability: string) => new RegExp(`(?<![\\w/])(?<!^\\s*)${esc(ability)}s?(?![\\w/])|^\\s*${esc(ability)}s?(?![\\w/])(?! (?:the|an?|them|their|your|it|every|[A-C])\\b)`).test(part);
+/** Thrown at somebody: a smoke is the exception, it belongs where they look. */
+const THROWN = Object.values(KITS).flat().filter(t => t.sort && /^(?:flash|recon|stall)$/.test(t.sort)).map(t => t.name);
+const sentences = (s: string) => s.split(/[.!?;](?:\s|$)/), carried = (agent: string) => (KITS[agent] ?? []).map(t => t.name).join(', ');
+/** What the fact checker lets pass but a player cannot act on: one of yours "uses utility", and nobody says which. Asked for once more when a plan is written. */
+export function vague(K: Pack, c: Pick<Call, 'title' | 'do'>): string[] {
+  if ([...OWNERS.keys()].some(a => uses(c.do, a))) return [];
+  const who = sentences(c.do).filter(s => /\b(?:utility|abilit(?:y|ies)|flash(?:es)?|smokes?|stuns?|molly|recon)\b/i.test(s)).flatMap(s => K.five.filter(p => has(s, p.name)))[0];
+  return who ? [`does not say which ability: ${who.name} plays ${who.agent} and has ${carried(who.agent)}`] : [];
+}
 
 /** Evidence for a place, a number or one of our players that a call mentions but forgot to cite, where only one line can be meant. */
 export function complete(K: Pack, c: Call, phase: Phase | null): string[] {
@@ -346,13 +370,27 @@ export function problems(K: Pack, c: Pick<Call, 'title' | 'do' | 'why' | 'cites'
     const e = K.evidence.find(x => x.key === `play:${id}`); if (e?.group !== 'out') continue;
     for (const part of [c.title, c.do]) { const q = part.match(re); if (q && !NO.test(part.slice(0, q.index)) && !/\bno (?:reliable |real )?(?:difference|effect)\b|\bnot worth\b/i.test(part.slice(q.index))) bad.push(`recommends ${say}, which made no reliable difference`); }
   }
-  for (const [id, re] of LEANS) if (K.evidence.find(x => x.key === `play:${id}`)?.group === 'leans') for (const part of [c.title, c.do]) { const q = part.match(re); if (q && (NO.test(part.slice(0, q.index)) || /\b(?:ignore|forget|over)\b[^.!?;]{0,40}$/i.test(part.slice(0, q.index)))) bad.push('tells the team not to do something that leaned useful'); }
+  for (const [id, re] of LEANS) if (K.evidence.find(x => x.key === `play:${id}`)?.group === 'leans') for (const part of [c.title, ...sentences(c.do)]) { const q = part.match(re), before = part.slice(0, q?.index).replace(/\bnot (?:yet |been )?proven\b/gi, ''); if (q && (NO.test(before) || /\b(?:ignore|forget|over)\b[^.!?;]{0,40}$/i.test(before))) bad.push('tells the team not to do something that leaned useful'); }
   // One of their players and a place in the same sentence: a single line of evidence has to say so.
   const own = K.evidence.find(e => e.group === 'you' && e.key === 'roster')?.text ?? '';
-  for (const part of `${c.title}. ${c.do} ${c.why}`.split(/[.!?;,](?:\s|$)/)) for (const n of K.names) if (has(part, n) && !has(own, n)) for (const p of K.places) if (has(part, p) && !cited.some(e => e && has(e.text, n) && has(e.text, p))) bad.push(`puts ${n} and ${p} together, which no cited evidence does`);
+  // "avery at A Rafters or may2 at B Site" names two pairs: a name goes with the place right after it, and the others only have to belong to somebody there.
+  for (const part of `${c.title}. ${c.do} ${c.why}`.split(/[.!?;,](?:\s|$)/)) {
+    const who = K.names.filter(n => has(part, n) && !has(own, n)), where = K.places.filter(p => has(part, p)), ok = (n: string, p: string) => cited.some(e => e && has(e.text, n) && has(e.text, p));
+    const next = (n: string, p: string) => { const from = part.indexOf(n) + n.length, to = part.indexOf(p, from); return to > 0 && ![...who, ...where].some(x => x !== p && has(part.slice(from, to), x)); };
+    for (const n of who) for (const p of where) if (!ok(n, p) && (next(n, p) || !where.some(q => ok(n, q)) || !who.some(m => ok(m, p)))) bad.push(`puts ${n} and ${p} together, which no cited evidence does`);
+  }
+  // An ability in the wrong hands: one of yours named with it has to play a character that has it.
+  const five = K.five.map(p => p.name);
+  for (const part of sentences(all)) for (const [ability, agents] of OWNERS) {
+    if (!uses(part, ability)) continue;
+    const ours = K.five.filter(p => agents.includes(p.agent)), named = K.five.filter(p => has(part, p.name)), theirs = cited.some(e => e?.group === 'them' && uses(`: ${e.text}`, ability));
+    if (theirs && (!ours.length || /\b(?:they|their|them)\b/i.test(part) || K.names.some(n => !five.includes(n) && has(part, n)))) continue;
+    if (!ours.length) bad.push(`uses ${ability}, which none of your players has`);
+    else if (named.length && !named.some(p => ours.includes(p))) bad.push(`gives ${ability} to ${named.map(p => `${p.name}, who plays ${p.agent} and has ${carried(p.agent)}`).join(' and ')}; ${ability} belongs to ${ours.map(p => p.name).join(' and ')}`);
+  }
   // An ability against a crosshair goes to where they stand. The place they watch is where your own players come from.
   for (const e of cited) { const to = e?.key.startsWith('aim:') && e.brief.match(/most likely watch (.+)\.$/)?.[1], at = e?.spot?.name; if (!to || !at) continue;
-    for (const part of `${c.title}. ${c.do}`.split(/[.!?;](?:\s|$)/)) if (has(part, to) && !has(part, at) && !new RegExp(`\\bfrom ${esc(to)}`).test(part) && /\b(?:abilit(?:y|ies)|utility|flash(?:es)?|blind(?:s|ing)?|grenades?|molly)\b/i.test(part)) bad.push(`sends an ability to ${to}, which is where they look: they stand at ${at}, so it has to go to ${at}`); }
+    for (const part of `${c.title}. ${c.do}`.split(/[.!?;](?:\s|$)/)) if (!/\b(?:on|in|your) defen[cs]e\b|\bthey (?:arrive|attack|hit)\b/i.test(part) && has(part, to) && !has(part, at) && !new RegExp(`\\bfrom ${esc(to)}`).test(part) && (/\b(?:abilit(?:y|ies)|utility|flash(?:es)?|blind(?:s|ing)?|grenades?|molly)\b/i.test(part) || THROWN.some(a => uses(part, a)))) bad.push(`sends an ability to ${to}, which is where they look: they stand at ${at}, so it has to go to ${at}`); }
   // A reason that talks about the opponent has to rest on something they do.
   if ((/\b(?:they|their)\b/i.test(c.why) || has(c.why, K.them) || has(c.why, short(K))) && !cited.some(e => e && (e.group === 'them' || e.group === 'you') && e.key !== 'roster')) bad.push('explains itself with a claim about the opponent but cites no habit of theirs');
   // Your own setup told as theirs: the sentence is about them, and only a habit of yours knows the place.

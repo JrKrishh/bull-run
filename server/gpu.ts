@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import type { Writer } from './strategist.ts';
+import type { Writer } from '../src/coach.ts';
 
 const HUB = 'https://huggingface.co/api', MODEL = process.env.STRATEGIST_GPU_MODEL ?? 'Qwen/Qwen3.6-27B', FLAVOR = process.env.STRATEGIST_GPU ?? 'a100-large', LIMIT = 3600;
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));

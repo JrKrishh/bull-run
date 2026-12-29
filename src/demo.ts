@@ -1,22 +1,37 @@
 // The judges' demo (prep/demo.ts builds it): the same app without its server, on the files of one series. This part is only
 // in that build. It answers what the server would answer, and says on every screen what is different from the full version.
 import type { Packed } from '../prep/demo.ts';
-import { titleCase } from './data.ts';
+import { answer, ASKED } from './coach.ts';
+import { loadDeck, loadForecast, loadIndex, loadMap, loadMore, loadNooks, titleCase } from './data.ts';
+import { buildPack, type Plan } from './gameplan.ts';
 import { app, h, sel } from './ui.ts';
 
 app.append(h('<div class="empty">Opening the game plan…</div>'));   // over a slow line the first files take a moment
 const base = import.meta.env.BASE_URL, load = window.fetch.bind(window), here = (url: string) => `${base}data/${url.slice('/local-data/'.length)}`;
 window.fetch = async (url, init) => {
   if (url === '/api/strategist') {
-    if (init?.method !== 'POST') return new Response('{"writers":[]}');   // nobody to write or answer: the saved plan stands, and questions are looked up in the evidence
-    const { us, them, map } = JSON.parse(String(init.body)); return load(here(`/local-data/plans/${us}-${them}__${map}.json`));
+    // The saved plan stands. A question goes to a model that Cloudflare runs (prep/gate.js); without one it is looked up in the evidence.
+    if (init?.method !== 'POST') return Response.json({ writers: talker ? [{ id: 'edge', name: talker, talks: true }] : [] });
+    const { us, them, map, question } = JSON.parse(String(init.body)), saved = () => load(here(`/local-data/plans/${us}-${them}__${map}.json`)); if (!question) return saved();
+    try { return Response.json(await reply(us, them, map, String(question), (JSON.parse((await (await saved()).text()) || '{}') as { plan?: Plan }).plan)); } catch (e) { return Response.json({ error: (e as Error).message }); }
   }
   return load(typeof url === 'string' && url.startsWith('/local-data/') ? here(url) : url, init);
 };
 
+/** The model behind /ask, by name. There is none where the demo runs from plain files, or when the day's free share is used up. */
+const talker: string | null = await load(`${base}ask`).then(r => r.json()).then(o => o.name ?? null, () => null);
+/** The same question and the same fact check as in the full version. Only the question leaves this page: the rest of what the model is told is packed. */
+async function reply(us: string, them: string, map: string, question: string, plan?: Plan) {
+  const [index, deck, mine, places, F, nooks, more] = await Promise.all([loadIndex(), loadDeck(them, map), loadDeck(us, map), loadMap(map), loadForecast(), loadNooks(map).catch(() => null), loadMore(them, map)]);
+  const K = buildPack(deck, mine, index.teams.find(t => t.id === us)!.name, places, F, nooks, more);
+  return answer({ id: 'edge', name: talker ?? '', free: true, ask: async (_, user) => {
+    const r = await load(`${base}ask`, { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(45000), body: JSON.stringify({ us, them, map, tail: user.slice(user.indexOf(ASKED)) }) }), said = await r.json(); if (!r.ok) throw new Error(said.error); return said;
+  } }, K, question, plan?.calls);
+}
+
 const info: Packed = await (await load(here('/local-data/demo.json'))).json(), n = (v: number) => v.toLocaleString('en');
 const SAYS: Record<string, () => string> = {
-  plan: () => 'The AI wrote Cloud9 GC’s plans beforehand. Questions are looked up in the evidence here; in the full version the AI answers them.',
+  plan: () => (talker ? 'The plans were written beforehand by an AI. Ask the strategist anything about this match: a small model answers live, and every answer is fact-checked.' : 'The plans were written beforehand by an AI. Questions are looked up in the evidence here; in the full version the AI answers them.'),
   rounds: () => 'Every round of the packed matches.',
   match: () => 'These calls were worked out beforehand, each one only from matches played earlier and from what had been seen by that second.',
   finder: () => { const m = info.maps[sel.map]; return m ? `Here it searches the ${m.packed} matches packed for ${titleCase(sel.map)}. The full version searches ${m.all}, so its answers differ.` : ''; },

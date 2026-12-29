@@ -24,14 +24,14 @@ export async function showPlan() {
   let index: Index; try { index = await loadIndex(); } catch { app.replaceChildren(h('<div class="empty">No data yet. Run <code>npm run prep</code> with the GRID data next to this folder (see README), then reload.</div>')); return; }
   busy?.abort(); const { us, them } = settle(index);
   const [deck, map, F, mine, nooks] = await Promise.all([loadDeck(them.id, sel.map), loadMap(sel.map), loadForecast(), us.maps[sel.map] ? loadDeck(us.id, sel.map) : null, loadNooks(sel.map).catch(() => null)]), more = await loadMore(them.id, sel.map);
-  const K = buildPack(deck, mine, us.name, map, F, nooks, more); let plan: Plan = plainPlan(K), lit = 0, status = '', writers: { id: string; name: string }[] = [], reply: { q: string; text: string; cites: string[]; bad: string[]; ai?: boolean } | null = null;
+  const K = buildPack(deck, mine, us.name, map, F, nooks, more), first = K.evidence.find(e => /^job:(?:duelAtk|entry):/.test(e.key))?.key.split(':')[2], tries = [first ? `How do we stop ${esc(first)}?` : 'What if they get the Operator?', 'How do we take B?', 'Which of our habits can they read?']; let plan: Plan = plainPlan(K), lit = 0, status = '', writers: { id: string; name: string; talks?: boolean }[] = [], reply: { q: string; text: string; cites: string[]; bad: string[]; ai?: boolean } | null = null;
   const ev = (id: string) => K.evidence.find(e => e.id === id), show = (l: string[]) => l.map(ev).filter(e => e != null);
 
   const el = h(`<div class="screen planpage">
     <div class="stage"><canvas></canvas>
       <div class="times"></div></div>
     <aside class="side"><div class="tabs">${TABS.map(([k, n]) => `<button data-tab="${k}">${n}</button>`).join('')}</div><div class="calls"></div>
-      <form class="ask"><input maxlength="300" placeholder="Ask the strategist: what if they get the Operator?"><button class="cta">ASK</button></form></aside></div>`);
+      <form class="ask"><div class="tries">${tries.map(q => `<button type="button" class="see" data-try>${q}</button>`).join('')}</div><input maxlength="300" placeholder="Ask the strategist about this match"><button class="cta">ASK</button></form></aside></div>`);
   if (gone()) return; app.replaceChildren(el);
   const $ = <T extends HTMLElement>(q: string) => el.querySelector(q) as T, stage = $('.stage'), view = new MapView($<HTMLCanvasElement>('canvas'), map); let stop: (() => void) | null = null;
 
@@ -66,12 +66,12 @@ export async function showPlan() {
   const see = (e: Evidence) => { const n = Math.min(12, new Set(e.seen?.map(s => `${s[0]}:${s[1]}`)).size); return n ? ` <button class="see" data-watch="${e.id}">Watch ${n} round${n > 1 ? 's' : ''}</button>` : ''; };
   const facts = (l: string[]) => `<ul class="facts">${show(l).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group)).map(e => `<li class="${e.group}">${esc(e.text)}${see(e)}</li>`).join('')}</ul>`;
   const callCard = (c: Call, i: number) => `<article class="call ${i === lit && !reply ? 'on' : ''}" data-i="${i}"><b class="num">${i + 1}</b><div><h3>${esc(c.title)}${c.plain ? ` <small title="${c.added ? 'From evidence that is newer than the AI’s plan' : 'The AI’s version failed the fact check, so this is the built-in one'}">${c.added ? 'new' : 'built-in'}</small>` : ''}</h3><p>${esc(c.do)}</p>${i === lit && !reply ? `<p class="why">${esc(c.why)}</p>${facts(c.cites)}${show(c.cites).some(e => e.key.startsWith('camp:')) ? '<p><button class="see" data-open="walk">Walk in and check them</button></p>' : ''}` : `<div class="chips">${chips(c.cites.filter(id => ev(id)?.group !== 'out').slice(0, 4))}</div>`}</div></article>`;
-  const small = (name: string) => / on this machine$/.test(name), by = () => (writers.find(w => w.name === plan.writer) ?? writers[0])?.name ?? '';   // who answers a question: the plan's writer, else the best one here
+  const small = (name: string) => / on (?:this machine|Cloudflare)$/.test(name), by = () => (writers.find(w => w.name === plan.writer) ?? writers[0])?.name ?? '';   // who answers a question: the plan's writer, else the best one here
   /** The first page: what is special about them, what to do about it, and where to go from there. */
   const glance = () => {
     const k = plan.check, ai = plan.writer !== 'Built in', sure = F.habits.all.oursOver70, first = (t: Phase) => plan.calls.find(c => c.phase === t);
     const go = (t: Tab, label: string, text: string, more = '') => `<button class="go" data-go="${t}"><small>${label}</small><b>${esc(text)}</b><i>${more}</i></button>`, call = (t: Phase) => { const c = first(t), n = calls(t).length; return c ? go(t, PHASES[t], c.title, n > 1 ? `${n} calls` : '1 call') : ''; };
-    return `${localStorage.getItem(SEEN) ? '' : `<div class="hint"><b>New here?</b> Pick the two teams and the map at the top. This page is the short version: every line has real rounds behind it, press <em>Watch</em> to see them.<button class="see" data-seen>Got it</button></div>`}
+    return `${localStorage.getItem(SEEN) ? '' : `<div class="hint"><b>New here?</b> Pick the two teams and the map at the top. This page is the short version. Every line is counted from real rounds, and <em>Watch</em> plays them.<button class="see" data-seen>Got it</button></div>`}
       <div class="ihead"><h2>Against ${esc(deck.team.name)} on ${titleCase(sel.map)}</h2><button class="cta" data-brief title="The plan on the whole screen, call by call, with a real round for each">Brief the team</button></div>
       <h3>What sets them apart <small>from their last ${deck.games.length} game${deck.games.length > 1 ? 's' : ''} here</small></h3>
       ${odd.length ? `<ul class="know">${odd.map(e => `<li data-odd="${e.id}"><b class="n">${esc(e.vs!.split(',')[0])}</b><div><b>${esc(e.so!)}</b><small>${esc(e.text)}</small>${see(e)}</div></li>`).join('')}</ul>` : '<p class="note">Nothing they do here stands out from other teams. Play your own game.</p>'}
@@ -81,7 +81,7 @@ export async function showPlan() {
       <h3>Then</h3><div class="row"><button class="ghost" data-open="match">Call one of their matches</button><button class="ghost" data-open="setup">Practice reading them</button></div>
       <p class="note">Where the app said 70% or more, it promised ${pct(sure.said)} and got ${pct(sure.was)}, on ${sure.rounds.toLocaleString('en')} rounds played after the forecast. <button class="see" data-go="proof">See the proof</button></p>
       <div class="writer">${status ? `<span class="tag live">${esc(status)}</span>` : ai ? `<span>${plan.idea === plainPlan(K).idea ? `Calls written by ${esc(plan.writer)}, summary built-in.` : `Written by ${esc(plan.writer)}.`} ${k ? `Fact check: ${k.first} of ${k.written} calls passed at once${k.fixed ? `, ${k.fixed} rewritten` : ''}${k.dropped.length ? `, <u title="${esc(k.dropped.join('\n'))}">${k.dropped.length} thrown away</u>` : ''}.` : ''}${small(plan.writer) ? ' A small model: its facts are checked, its reasoning is not.' : ''}</span>` : '<span>Written without AI, straight from the evidence.</span>'}
-      ${!status ? writers.filter(w => !ai || plan.writer === w.name || !small(w.name)).map(w => `<button class="ghost" data-write="${w.id}">${ai ? (plan.writer === w.name ? 'Write it again' : `Rewrite with ${w.name}`) : `Let ${w.id === 'claude' ? 'Claude' : 'the AI'} write it`}</button>`).join('') : ''}</div>`;
+      ${!status ? writers.filter(w => !w.talks && (!ai || plan.writer === w.name || !small(w.name))).map(w => `<button class="ghost" data-write="${w.id}">${ai ? (plan.writer === w.name ? 'Write it again' : `Rewrite with ${w.name}`) : `Let ${w.id === 'claude' ? 'Claude' : 'the AI'} write it`}</button>`).join('') : ''}</div>`;
   };
   const bindGlance = (box: HTMLElement) => {
     box.querySelectorAll<HTMLButtonElement>('[data-write]').forEach(b => (b.onclick = () => void write(b.dataset.write!, true)));
@@ -95,7 +95,7 @@ export async function showPlan() {
   const render = () => {
     const has = (t: Tab) => t === 'glance' || t === 'proof' || (t === 'yours' ? broke.length > 0 : t === 'today' ? Object.keys(deck.today.plan).length > 0 : calls(t).length > 0); if (!has(tab)) tab = 'glance';
     el.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach(b => { const t = b.dataset.tab as Tab; b.classList.toggle('on', t === tab); b.hidden = !has(t) || (ASIDE.includes(t) && t !== tab); });
-    const box = $('.calls');
+    const box = $('.calls'); $('.tries').hidden = tab !== 'glance' || !!reply;
     box.innerHTML = (reply ? `<article class="call on reply"><div><small>${esc(reply.q)}</small>${reply.bad.length ? `<p class="flag" title="It ${esc(reply.bad.join('; it '))}">The AI’s answer failed the fact check twice, so it is not shown. This is the evidence:</p>` : `<p>${esc(reply.text)}</p>${reply.ai && small(by()) ? `<p class="note">Answered by ${esc(by())}. A small model: its facts are checked, its reasoning is not.</p>` : ''}`}${facts(reply.cites)}<button class="see" data-close>Close</button></div></article>` : '')
       + (status && tab !== 'glance' ? `<p><span class="tag live">${esc(status)}</span></p>` : '')
       + (tab === 'glance' ? glance() : tab === 'proof' ? proof(F, K) : tab === 'today' ? timeoutTab(deck, F, plan) : tab === 'yours' ? yourRounds(broke, us.name, mine!, lit) : `<p class="note">${esc(PHASES[tab as Phase])}</p>${calls().map(callCard).join('')}`);
@@ -126,6 +126,7 @@ export async function showPlan() {
     } catch (e) { if (ctl.signal.aborted || !el.isConnected) return; if (!peek) { status = ''; tab = 'glance'; render(); $('.writer').append(h(`<span class="flag">The AI could not write it (${esc(String((e as Error).message))}). This is the built-in plan.</span>`)); } }
   }
   const toReply = () => $('.calls').scrollIntoView({ block: 'start' });
+  el.querySelectorAll<HTMLButtonElement>('[data-try]').forEach(b => (b.onclick = () => { $<HTMLInputElement>('.ask input').value = b.textContent!; $<HTMLFormElement>('.ask').requestSubmit(); }));
   $<HTMLFormElement>('.ask').onsubmit = async e => {
     e.preventDefault(); const input = $<HTMLInputElement>('.ask input'), q = input.value.trim(); if (!q) return; input.disabled = true; closeWatch();
     const found = search(K, q).map(e => e.id);   // on screen at once; the AI's answer replaces it when it comes
@@ -138,7 +139,7 @@ export async function showPlan() {
   const resize = () => { if (!el.isConnected) { window.removeEventListener('resize', resize); return; } view.fit(); draw(); }; window.addEventListener('resize', resize);
   render();
   writers = await fetch('/api/strategist').then(r => r.json()).then(r => r.writers, () => []); if (!el.isConnected) return;
-  if (!writers.length) $('.ask button').textContent = 'FIND'; if (writers.length) render(); await write('', false, true);
+  if (!writers.length) $('.ask .cta').textContent = 'FIND'; if (writers.length) render(); await write('', false, true);
 }
 
 /** Our own rounds on this map against the plays that work: what we do less often than others first, by what it was worth. */

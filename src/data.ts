@@ -190,6 +190,7 @@ export const angDiff = (a: number, b: number) => { const d = Math.abs(a - b) % (
 export const ABILITY_NAMES: Record<string, string> = {
   trapwire: 'Trapwire', spycam: 'Spycam', alarmbot: 'Alarmbot', turret: 'Turret', trademark: 'Trademark',
   'sonic-sensor': 'Sonic Sensor', shear: 'Shear', razorvine: 'Razorvine', 'barrier-mesh': 'Barrier Mesh',
+  'nebula-dissipate': 'Nebula', gravnet: 'GravNet', 'zero-point': 'ZERO/point', 'flash-drive': 'FLASH/drive', 'frag-ment': 'FRAG/ment', 'light-speed': 'Lightspeed', 'm-pulse': 'M-pulse', 'pick-me-up': 'Pick-me-up',
 };
-export const titleCase = (s: string) => s.split(/[-/ ]/).map(w => w[0]?.toUpperCase() + w.slice(1)).join(' ');
+export const titleCase = (s: string) => (s === 'kay/o' ? 'KAY/O' : s.split(/[-/ ]/).map(w => w[0]?.toUpperCase() + w.slice(1)).join(' '));
 export const fmtTime = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };

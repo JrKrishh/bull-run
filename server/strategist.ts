@@ -9,12 +9,11 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import type { Deck, ForecastFile, Index, MapData, NookFile } from '../src/data.ts';
-import { buildPack, complete, ideaFor, PHASES, plainPlan, problems, search, sortOf, type Call, type Evidence, type Pack, type Phase, type Plan } from '../src/gameplan.ts';
+import { answer, CALL, lines, rules, tidy, type Writer } from '../src/coach.ts';
+import { buildPack, ideaFor, PHASES, plainPlan, problems, sortOf, vague, type Call, type Evidence, type Pack, type Phase, type Plan } from '../src/gameplan.ts';
 
 const OUT = path.resolve('local-data'), OLLAMA = process.env.OLLAMA_HOST?.replace(/^(?!http)/, 'http://') ?? 'http://127.0.0.1:11434';
 const read = <T,>(f: string): T => JSON.parse(readFileSync(path.join(OUT, f), 'utf8')) as T;
-/** free: good enough to compose calls. A small model only explains the built-in ones and hands out the jobs. */
-export interface Writer { id: string; name: string; free: boolean; ask: (system: string, user: string, schema: object) => Promise<any> }
 
 // ---------- Writers ----------
 async function ollama(): Promise<Writer | null> {
@@ -59,47 +58,25 @@ export async function writers(): Promise<Writer[]> {
 }
 
 // ---------- Writing ----------
-export const rules = (K: Pack) => `You are the strategy coach of ${K.us}, a professional VALORANT team. The next match is against ${K.them} on ${K.map}. You write calls for your players: short, plain, direct sentences ("you").
-You get a list of evidence. Ids starting with T are habits of ${K.them}. Y is your own team. W is advice that was measured and works. L is advice that pointed the right way both times it was measured, but that is not proven to win rounds. X is advice that was tested and made no reliable difference.
-Rules:
-1. Build each call by joining what they will do (T) with what works (W): when it happens, what to do, and which of your players does it.
-2. "cites" lists the ids the call is built on, usually two to four. Put ids only in "cites", never in the sentences.
-3. Name a player, an agent or a place only if it is in the evidence you cite.
-4. Write no numbers at all. The app shows them next to your sentence.
-5. Never recommend X advice. You may say it is not worth the time, and cite it. L advice is a sensible default: recommend it, say it is not proven, and never tell them not to do it. At most one call may be about what not to do.
-6. Do not promise a result. Do not invent habits.
-7. "Stand at one place and watch another" is a crosshair: an ability against it goes to the place where they stand, and showing yourself in the place they watch puts you in their sight. A place where their defenders set up is held: go in somewhere else, or say how you clear it first.
-8. Players are "they", never "he" or "she". Do not mix advice for a retake with advice for your own plant.
-"title": at most six words, an instruction. "do": one or two sentences with the instruction. "why": one sentence that explains it from the evidence.`;
-const CALL = { type: 'object', properties: { title: { type: 'string' }, do: { type: 'string' }, why: { type: 'string' }, cites: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 6 } }, required: ['title', 'do', 'why', 'cites'], additionalProperties: false };
 const JOB: Record<Phase, string> = {
   defend: 'Write 4 calls for the rounds where they attack and you defend. One of them uses where their first smoke comes from or where they stand in a hit, if the evidence has it, and one says how to take the first fight.',
   attack: 'Write 4 calls for the rounds where you attack and they defend. One of them uses where fights from their spots go, which is where their crosshair most likely points, or where their first smoke comes from, if the evidence has it.',
   plant: 'Write 2 calls for after the plant: one for when you must retake, one for when you planted.', mirror: 'Write 2 or 3 calls about what they could read in your own habits, and how to break each one. Each call cites the Y habit it is about. You do not know that they have noticed.',
 };
-const lines = (K: Pack, ids: (e: Pack['evidence'][number]) => boolean) => K.evidence.filter(ids).map(e => `${e.id}: ${e.brief}`).join('\n');
-/** Clean ids out of the sentences and fill in citations it forgot where only one line can be meant. */
-export function tidy(K: Pack, c: any, phase: Phase, whole = false): Call {
-  const names = (t: string) => K.names.reduce((q, n) => (n.length < 3 ? q : q.replace(new RegExp(`(?<!\\w)${n.replace(/\W/g, '\\$&')}(?!\\w)`, 'gi'), m => (m === m.toLowerCase() ? m : n))), t);   // "Oxy" -> "OXY"
-  const clean = (s: unknown) => names(String(s ?? '')).replace(/\s*[[(](?:[TYWLX]\d+(?:,\s*)?)+[\])]/g, '').replace(/\s*\b(?:cit(?:e|es|ed|ing)|evidence|sources?):?\s*(?:[TYWLX]\d+(?:,| and)?\s*)+\.?/gi, '').trim();
-  const call: Call = { phase, title: clean(c.title).replace(/\.$/, ''), do: clean(c.do), why: clean(c.why), cites: (Array.isArray(c.cites) ? c.cites : []).map((s: unknown) => String(s).replace(/[^A-Z0-9]/g, '')) };
-  return { ...call, cites: complete(K, call, whole ? null : phase) };
-}
-
 export async function writePhase(w: Writer, K: Pack, phase: Phase, count: NonNullable<Plan['check']>): Promise<Call[]> {
   const list = lines(K, e => e.phase === phase || e.phase == null), out: Call[] = [], draft = plainPlan(K).calls.filter(c => c.phase === phase).map(({ title, do: act, cites }) => JSON.stringify({ title, do: act, cites })).join('\n');
-  const got = await w.ask(rules(K), `Evidence:\n${list}\n\nPlain draft from the analyst:\n${draft}\n\n${JOB[phase]} Make them better than the draft: join pieces that belong together, give jobs to your players that fit their agents, and explain why it works against ${K.them}. Each call must be about something different.`, { type: 'object', properties: { calls: { type: 'array', items: CALL, minItems: 2, maxItems: 4 } }, required: ['calls'], additionalProperties: false });
+  const got = await w.ask(rules(K), `Evidence:\n${list}\n\nPlain draft from the analyst:\n${draft}\n\n${JOB[phase]} Make them better than the draft: join pieces that belong together, give jobs to your players with an ability they carry, and explain why it works against ${K.them}. Each call must be about something different.`, { type: 'object', properties: { calls: { type: 'array', items: CALL, minItems: 2, maxItems: 4 } }, required: ['calls'], additionalProperties: false });
   for (const raw of got.calls ?? []) {
-    let c = tidy(K, raw, phase); let bad = problems(K, c); count.written++;
+    const c = tidy(K, raw, phase), wrong = problems(K, c); let bad = [...wrong, ...vague(K, c)], n: Call | null = null; count.written++;
     if (!bad.length) { count.first++; out.push(c); continue; }
-    try { c = tidy(K, await w.ask(rules(K), `Evidence:\n${list}\n\nThis call was refused by the fact checker:\n${JSON.stringify({ title: c.title, do: c.do, why: c.why, cites: c.cites })}\nProblems: it ${bad.join('; it ')}.\nWrite the call again without these problems.`, CALL), phase); bad = problems(K, c); } catch { /* keep the first reasons */ }
-    if (bad.length) count.dropped.push(`${c.title}: ${bad.join('; ')}`); else { count.fixed++; out.push(c); }
+    try { n = tidy(K, await w.ask(rules(K), `Evidence:\n${list}\n\nThis call was refused by the fact checker:\n${JSON.stringify({ title: c.title, do: c.do, why: c.why, cites: c.cites })}\nProblems: it ${bad.join('; it ')}.\nWrite the call again without these problems.`, CALL), phase); if (wrong.length) bad = problems(K, n); } catch { /* keep the first reasons */ }
+    if (n && !problems(K, n).length) { count.fixed++; out.push(n); } else if (!wrong.length) { count.first++; out.push(c); } else count.dropped.push(`${(n ?? c).title}: ${bad.join('; ')}`);
   }
   return out;
 }
 
 const COACH = (K: Pack) => `You are the strategy coach of ${K.us}, a professional VALORANT team. The next match is against ${K.them} on ${K.map}. A call has been worked out from the evidence, and it is right. Say it to your players so that each of them knows their job and understands the reason. Plain, direct sentences.
-"do": two short sentences. Keep every instruction and every name of the call. Give a job to one or two of your players, not more, and only where their agent fits it (smokes, entry, info, flank).
+"do": two short sentences. Keep every instruction and every name of the call. Give a job to one or two of your players, not more, and only with an ability the Y line says they carry.
 "why": one or two short sentences: what ${K.them} do, word for word from the T evidence, then why this answers it. W is about you, not about them.
 Use only the players, agents and places in the evidence. Say nothing the evidence does not say. No numbers. Players are "they", never "he" or "she". No promises.`;
 const WORDS = { type: 'object', properties: { do: { type: 'string' }, why: { type: 'string' } }, required: ['do', 'why'], additionalProperties: false };
@@ -144,22 +121,6 @@ export async function writePlan(w: Writer, K: Pack, tell: (e: object) => void = 
   return { writer: w.name, idea, calls, check: count };
 }
 
-const TALK = (K: Pack) => `You are a coach of ${K.us}, a VALORANT team that plays ${K.them} next, on ${K.map}. A player asks you something. Under the question is everything you know about it.
-Answer in two short sentences: what we know, then what that means for your players. Say only what is written there. If it says something made no difference, say it is not worth doing. No numbers. Players are "they", never "he" or "she".`;
-/** A question, answered from the evidence. A small model gets only the lines that match it: among forty it overlooked the right one and said there was none. */
-export async function answer(w: Writer, K: Pack, question: string): Promise<{ answer: string; cites: string[]; problems: string[] }> {
-  const best = search(K, question, 6), few = !w.free && best.length > 0, q = JSON.stringify(question.slice(0, 300)), ids = best.map(e => e.id), text = CALL.properties.do;
-  const ask = async (more = '') => {
-    const r = few ? { ...await w.ask(TALK(K), `The player asks: ${q}\n\n${best.map(e => `- ${e.brief}${e.so ? ` For your players: ${e.so}` : ''}`).join('\n')}${more}`, { type: 'object', properties: { answer: text }, required: ['answer'], additionalProperties: false }), cites: ids }
-      : await w.ask(rules(K), `Evidence:\n${lines(K, () => true)}\n\nA player asks: ${q}${ids.length ? `\nThese lines match the question best: ${ids.join(', ')}.` : ''}\nAnswer in two to four sentences from the evidence. If the evidence does not cover it, say so.${more}`, { type: 'object', properties: { answer: text, cites: { ...CALL.properties.cites, minItems: 1 } }, required: ['answer', 'cites'], additionalProperties: false });
-    const c = tidy(K, { do: r.answer, cites: r.cites }, 'defend', true), none = /\bevidence\b[^.]{0,20}\b(?:not|no|nothing)\b/i.test(c.do);
-    return { c, none, bad: c.do.split(/\s+/).length < (few ? 4 : 8) ? ['does not answer the question'] : ids.length && none ? [`says the evidence does not cover it, but ${ids[0]} does`]
-      : problems(K, c).filter(b => !new RegExp(`\\b${b.match(/^talks about ([A-C]),/)?.[1] ?? '-'}\\b`).test(question)) };   // it may repeat a site the question named
-  };
-  let r = await ask(); if (r.bad.length) r = await ask(`\nYour last answer was refused by the fact checker because it ${r.bad.join('; it ')}. Avoid that.`);
-  return { answer: r.c.do, cites: r.none ? [] : r.c.cites.filter(id => K.evidence.some(e => e.id === id)), problems: r.bad };
-}
-
 // ---------- The endpoint ----------
 export function packFor(us: string, them: string, map: string): Pack {
   if (![us, them, map].every(s => /^[\w-]+$/.test(s))) throw new Error('bad request');
@@ -197,8 +158,9 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   let body = ''; for await (const b of req) { body += b; if (body.length > 5000) return json({ error: 'too long' }, 413); }
   const { us, them, map, writer, question, fresh, peek } = JSON.parse(body), K = packFor(us, them, map);
   const ws = peek ? [] : await writers(), w = ws.find(x => x.id === writer) ?? ws[0]; if (!w && !peek) return json({ error: 'No writer: start Ollama with a model, or sign in to Claude.' }, 503);
-  if (question) return json(await answer(w!, K, String(question)));
-  const kept = fresh ? null : peek ? ['claude', 'gpu', 'local'].map(id => planFor(us, them, map, id, K)).find(p => p) ?? null : planFor(us, them, map, w!.id, K);
+  const best = () => ['claude', 'gpu', 'local'].map(id => planFor(us, them, map, id, K)).find(p => p) ?? null;
+  if (question) return json(await answer(w!, K, String(question), best()?.calls));
+  const kept = fresh ? null : peek ? best() : planFor(us, them, map, w!.id, K);
   res.setHeader('content-type', 'application/x-ndjson'); const tell = (e: object) => res.write(`${JSON.stringify(e)}\n`);
   if (kept) tell({ plan: kept });
   if (kept || peek) return res.end();

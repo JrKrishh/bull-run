@@ -56,10 +56,12 @@ export async function showPlayers() {
     if (step === 'peek' || step === 'enter') view.line(r.x, r.y, r.tx!, r.ty!, col, 3.5, 0.9 * a, true);
     if (step === 'smoke' && dist) view.arrow(r.x, r.y, Math.cos(ang), Math.sin(ang), col, 9, 0.9 * a);
   };
-  const names: [number, number][] = [];
-  const label = (x: number, y: number, text: string, col: string) => { let [sx, sy] = view.toScreen(x, y); sx += 13; while (names.some(n => Math.abs(n[0] - sx) < 70 && Math.abs(n[1] - sy) < 12)) sy += 12; names.push([sx, sy]); view.note(sx, sy, text, col); };
+  /** What is written on the map already, left, right and height: the names of the places, then ours. */
+  let taken: [number, number, number][] = []; const wide = (s: string) => s.length * 6;
+  const places = () => map.callouts.filter(c => !/ Site$/.test(c.name)).map((c): [number, number, number] => { const [x, y] = view.toScreen(c.x, c.y), w = wide(c.name.replace(/^(Attacker|Defender) Side /, '')); return [x - w / 2, x + w / 2, y]; });
+  const label = (x: number, y: number, text: string, col: string) => { const [px, sy] = view.toScreen(x, y), sx = px + 13, w = wide(text), y0 = [0, 12, -12, 24, -24, 36, 48].map(d => sy + d).find(q => !taken.some(t => sx < t[1] + 3 && sx + w > t[0] - 3 && Math.abs(t[2] - q) < 11)) ?? sy; taken.push([sx, sx + w, y0]); view.note(sx, y0, text, col); };
   view.redraw = () => draw(); const draw = () => {
-    if (stop) return; view.drawBase(); names.length = 0; const t = T(), p = one();
+    if (stop) return; view.drawBase(); taken = places(); const t = T(), p = one();
     if (state.step === 'files') { drawFiles(); return; }
     if (!p) { for (const x of t.players) { const b = best(x, state.side, state.step, state.site); if (b) spot(b.r, t.color, 1); } for (const x of t.players) { const b = best(x, state.side, state.step, state.site); if (b) { view.dot(b.r.x, b.r.y, t.color, agentTag(x.agent), { aim: b.r.tx == null ? null : Math.atan2(b.r.ty! - b.r.y, b.r.tx - b.r.x) }); label(b.r.x, b.r.y, x.name, '#e8eef5'); } } return; }
     const rows = list(p); rows.forEach(({ r }, i) => { if (i !== state.row) spot(r, t.color, 0.35); }); rows.forEach(({ r }, i) => { if (i !== state.row) view.dot(r.x, r.y, t.color, String(i + 1), { alpha: 0.45 }); });

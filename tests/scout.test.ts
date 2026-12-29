@@ -5,7 +5,8 @@ import type { Game, Round } from '../prep/extract.ts';
 import { judge, review, rules, within, type Row } from '../prep/plays.ts';
 import { held, lean, type Seen } from '../prep/style.ts';
 import type { Deck, Drill, ForecastFile, NookFile, Habit } from '../src/data.ts';
-import { buildPack, complete, different, goodIdea, ideaFor, plainPlan, problems, search } from '../src/gameplan.ts';
+import { buildPack, complete, different, goodIdea, ideaFor, plainPlan, problems, search, vague } from '../src/gameplan.ts';
+import { answer, ASKED, type Writer } from '../src/coach.ts';
 import { practiceDeck } from '../src/habits.ts';
 import { formFor, forms, gain } from '../src/matchday.ts';
 
@@ -100,6 +101,8 @@ describe('the game plan', () => {
     for (const c of P.calls) expect(problems(N, c)).toEqual([]);
     const at = (act: string) => problems(N, { title: 'Break their crosshair', do: act, why: 'It is a sensible default.', cites: [N.evidence.find(e => e.key === 'aim:Zed')!.id] });
     expect(at('Send an ability toward A Main before you show.')[0]).toMatch(/they stand at Mid Link/); expect(at('Send an ability at Mid Link before you show in A Main.')).toEqual([]);
+    expect(at('On defence, keep an ability for A Main until they arrive.').filter(b => /they stand at/.test(b))).toEqual([]);   // there it is their way in, not their crosshair
+    expect(at('Send an ability at A Main before they show.').filter(b => /they stand at/.test(b))).toHaveLength(1);
   });
   it('sends you to the corners they keep going back to, and says nothing about the others', () => {
     const spot = (out: string, o: object, t: object) => ({ k: 'camp', v: 'def', x: 5, y: 5, out, n: 50, t: { Foes: { n: 9, who: [['Zed', 7]], seen: [[0, 3, 5, 5, 9000]], ...t } }, ...o }), nooks = { base: { def: 1000, atk: 0, post: 0 }, teams: { Foes: { def: 100, atk: 0, post: 0 } }, spots: [spot('A Main', { to: 'Mid Link', tx: 9, ty: 9, see: 4 }, { again: [0.42, 0.18] }), spot('B Main', {}, {})] } as unknown as NookFile;
@@ -114,6 +117,17 @@ describe('the game plan', () => {
   it('does not take "the" for the name of a team called "the luizas"', () => expect(problems({ ...K, them: 'the luizas' }, call({ title: 'Hold', why: 'It lands on the hit.', do: 'Save utility.', cites: [id('play:arrive')] }))).toEqual([]));
   it('lets a call say that thrown-out advice is not worth it', () => { const c = { do: 'Faking first made no reliable difference.', why: 'It was tested.', cites: [id('play:fake')], title: 'Go straight' }; expect(problems(K, c)).toEqual([]); expect(problems(K, { ...c, do: 'Try faking first.' })[0]).toMatch(/faking/); });
   it('finds the evidence a question is about', () => { expect(search(K, 'Where does Zed set up?')[0].key).toMatch(/Zed/); expect(search(K, 'who lurks?')[0].key).toBe('trait:lurk'); expect(search(K, 'What music do they like?')).toEqual([]); });
+  it('hands out abilities only to those who carry them', () => {
+    const N = buildPack({ ...them, habits: [...them.habits, habit({ kind: 'smokeDef', who: 'Zed', what: 'dark-cover', out: 'B Site', p: 0.6, usual: 0.4, seen: [[0, 3, 1, 1, 7000]] })] } as Deck, { ...team('Us', 'Ana', []), roster: [{ name: 'Ana', agent: 'breach' }, { name: 'Bo', agent: 'fade' }] } as Deck, 'Us', { callouts: cs } as any, F), of = (key: string) => N.evidence.find(e => e.key.startsWith(key))!.id;
+    const say = (act: string, ...more: string[]) => problems(N, { title: 'Hold B', do: act, why: 'They come that way.', cites: [of('route:B'), of('play:arrive'), N.evidence.find(e => e.group === 'you' && e.key === 'roster')!.id, ...more] });
+    expect(say("Hold Ana's Fault Line back for B Main.")).toEqual([]); expect(say('Bo sends a Prowler into B Main.')).toEqual([]); expect(say("Ana's Fault Line follows Bo's Haunt.")).toEqual([]);
+    expect(say('Ana throws Haunt at B Main.').join()).toMatch(/gives Haunt to Ana, who plays Breach and has Flashpoint.*belongs to Bo/);
+    expect(say('Use Recon Bolt at B Main.').join()).toMatch(/uses Recon Bolt, which none of your players has/);
+    expect(say('Wait for their Dark Cover at B Site.', of('smokeDef')).join()).toBe(''); expect(say('Put Dark Cover on B Site.').join()).toMatch(/none of your players/);
+    expect(say('Seize B Main together.')).toEqual([]);   // the word, not the ability
+    expect(vague(N, { title: 'Hold B', do: 'Ana uses utility at B Main.' })[0]).toMatch(/Ana plays Breach/); expect(vague(N, { title: 'Hold B', do: "Use Ana's Aftershock at B Main." })).toEqual([]); expect(vague(N, { title: 'Hold B', do: 'Ana holds B Main.' })).toEqual([]);
+    expect(plainPlan(N).calls.find(c => c.title.startsWith('Break the hit'))!.do).toMatch(/^Hold Ana's Fault Line and Bo's Seize back/); for (const c of plainPlan(N).calls) expect(problems(N, c)).toEqual([]);
+  });
   it('refuses what the cited evidence does not say', () => {
     expect(problems(K, call({ cites: [] }))[0]).toMatch(/no evidence/);
     expect(problems(K, call({ cites: ['T99'] }))[0]).toMatch(/does not exist/);
@@ -125,10 +139,20 @@ describe('the game plan', () => {
     expect(problems(K, call({ why: 'You will win this.' }))[0]).toMatch(/promises/);
     expect(problems(K, call({ title: 'Hold', do: 'Save utility.', why: 'Foes are spread thin.', cites: [id('play:arrive')] }))[0]).toMatch(/no habit of theirs/);
   });
+  it('finds our own habits when a question is about us', () => { const N = { ...K, evidence: [...K.evidence, { id: 'Y98', key: 'start:Ana:sage', group: 'you' as const, text: 'Ana sets up at A Site.', brief: 'Ana sets up at A Site.', chip: '', phase: 'mirror' as const }] }; expect(search(N, 'Which of our habits can they read?').map(e => e.id)).toEqual(['Y98']); });
+  it('answers a question from the plan, and asks once more when the checker refuses', async () => {
+    const sent: string[] = [], says = (...l: object[]): Writer => ({ id: 'x', name: 'x', free: true, ask: async (_, user) => { sent.push(user); return l[Math.min(sent.length, l.length) - 1]; } });
+    const at = id('play:arrive'), good = { answer: 'Save utility for the moment they arrive.', cites: [at] }, mine = { phase: 'plant' as const, title: 'Play it from far', do: 'Stay back.', why: 'It works.', cites: [K.evidence.find(e => e.key.startsWith('play:') && e.side === 'atk')!.id] }, back = { ...mine, title: 'Retake together', cites: [at] };
+    expect((await answer(says({ answer: 'Save 73 abilities for the moment they arrive.', cites: [at] }, good), K, 'How do we hold a site?')).answer).toBe(good.answer); expect(sent).toHaveLength(2); expect(sent[1]).toContain('was refused by the fact checker');
+    const tail = async (q: string) => { sent.length = 0; await answer(says(good), K, q, [mine, back]); return sent[0].slice(sent[0].indexOf(ASKED)); };
+    expect(await tail('What do we do after we plant?')).toContain('speak of it: "Play it from far".'); expect(await tail('How do we retake?')).toContain('speak of it: "Retake together".'); expect(await tail('What do they buy?')).not.toContain('speak of it');
+  });
   it('fills in a forgotten citation, but never one that puts a player somewhere else', () => {
     const c = { phase: 'attack' as const, title: 'Watch the link', do: 'Zed waits at Mid Link.', why: 'Expect that.', cites: [id('play:empty')] };
     const full = { ...c, cites: complete(K, c, 'attack') }; expect(full.cites).toContain(id('start:Zed:cypher')); expect(problems(K, full)).toEqual([]);
     expect(problems(K, call({ do: 'Zed waits at B Main.', cites: [id('start:Zed:cypher'), id('route:B')] })).join()).toMatch(/puts Zed and B Main together/);
+    const N = { ...K, names: [...K.names, 'Kim'], evidence: [...K.evidence, { ...K.evidence.find(e => e.key === 'start:Zed:cypher')!, id: 'T98', key: 'start:Kim:sage', text: 'Kim sets up at B Main.', brief: 'Kim sets up at B Main.' }] }, both = (act: string) => problems(N, call({ title: 'Look first', do: act, cites: [id('start:Zed:cypher'), 'T98'] })).filter(b => /together/.test(b));
+    expect(both('Look for Zed at Mid Link or Kim at B Main.')).toEqual([]); expect(both('Look for Zed at B Main or Kim at Mid Link.')).toHaveLength(2);
   });
   it('refuses the mistakes a small model made on the first real plan', () => {
     const near = { ...K, evidence: [...K.evidence, { id: 'W98', key: 'play:tradeDef', group: 'works' as const, text: 'Keep a teammate within 10 m.', brief: 'Keep a teammate within 10 m.', chip: '', phase: 'defend' as const, side: 'def' as const }] };
@@ -143,6 +167,7 @@ describe('the game plan', () => {
     const lean = { ...K, evidence: [...K.evidence, { id: 'L98', key: 'play:out', group: 'leans' as const, text: 'Play the spike from 15 m or more.', brief: 'Play the spike from 15 m or more: looks useful, not proven.', chip: '', phase: 'plant' as const, side: 'atk' as const }] }, c = { title: 'Your plant', why: 'It is a default.', cites: ['L98'] };
     expect(problems(lean, { ...c, do: 'Play the spike from fifteen meters or more. It is not proven.' })).toEqual([]);
     expect(problems(lean, { ...c, do: 'Do not play the spike from fifteen meters.' }).join()).toMatch(/not to do something that leaned useful/);
+    expect(problems(lean, { ...c, do: 'It is not proven, but play the spike from fifteen meters or more.' })).toEqual([]);
     expect(problems(lean, { ...c, do: 'Play the spike for twelve seconds.' }).join()).toMatch(/uses 12/);
     expect(problems({ ...K, evidence: [...K.evidence, { id: 'Y98', key: 'look:x', group: 'you' as const, text: 'You go B.', brief: 'You go B.', chip: '', phase: 'mirror' as const }] }, { ...call({ title: 'Mix it up', do: 'Change it.', why: 'Foes read your habit.', cites: ['Y98'] }), phase: 'mirror' }).join()).toMatch(/say what they could do/);
     expect(problems(K, call({ title: 'Shift the B Site Setup' }))).toEqual([]);

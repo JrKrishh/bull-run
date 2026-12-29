@@ -2,7 +2,8 @@
 // `npm run plans -- --gpu` rents a Hugging Face GPU for it (about a dollar or two, it says how much).
 // By default: both Cloud9 teams against everyone they share an event with, on every map. Or name them: 79 1079 lotus
 import { readFileSync } from 'node:fs';
-import { packFor, planFor, savePlan, writePlan, writers, type Writer } from '../server/strategist.ts';
+import { packFor, planFor, savePlan, writePlan, writers } from '../server/strategist.ts';
+import type { Writer } from '../src/coach.ts';
 import { withGpu } from '../server/gpu.ts';
 import type { Index } from '../src/data.ts';
 

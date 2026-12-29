@@ -239,9 +239,11 @@ table.mini tr.holds td:last-child { color: var(--good); }
 }
 
 .see { background: none; border: 0; padding: 0; margin-left: 6px; color: var(--accent); font-size: 14px; text-decoration: underline; text-underline-offset: 3px; }
-.ask { position: sticky; bottom: 0; background: var(--panel); display: flex; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
+.ask { position: sticky; bottom: 0; background: var(--panel); display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 20px; border-top: 1px solid var(--line); }
 .ask input { flex: 1; min-width: 0; }
-.ask[hidden] { display: none; }
+.ask[hidden], .tries[hidden] { display: none; }
+.tries { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 4px 14px; } .tries .see { margin: 0; white-space: nowrap; }
+@media (max-width: 860px) { .tries { min-width: 0; flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } }
 .times { position: absolute; left: 20px; right: 20px; bottom: 12px; display: none; }
 .times.on { display: block; }
 .watching .times, .watching .pick, .watching .clockbar, .stage.watching .bar { display: none; }

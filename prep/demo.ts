@@ -6,11 +6,13 @@ import path from 'node:path';
 import { netsIn } from './ahead.ts';
 import { loadCallouts, rounds, sitesOf, type Callout } from './round.ts';
 import { loadMomentFiles } from './train.ts';
-import { planFor } from '../server/strategist.ts';
+import { packFor, planFor } from '../server/strategist.ts';
 import { callTimes, ENOUGH, known, say, type Said } from '../src/ahead.ts';
 import { five, places, plantsOf, type After } from '../src/after.ts';
 import { ofKey, ways, type Characters, type Phase, type UsedFile, type Way } from '../src/agents.ts';
+import { context, rules, SAID } from '../src/coach.ts';
 import type { Deck, ForecastFile, GameFile, Index, NookFile } from '../src/data.ts';
+import { plainPlan } from '../src/gameplan.ts';
 import { ROW, STEP, zones, type Moments } from '../src/moments.ts';
 import { ask, placeIn, standing } from '../src/net.ts';
 import { playbook } from '../src/playbook.ts';
@@ -94,11 +96,13 @@ async function pack(): Promise<void> {
       const g = read<any>(`games/${id}.json`), calls = Object.fromEntries(decks.filter(d => d.games.some(q => `${q.seriesId}-${q.gameNumber}` === id)).flatMap(d => { const c = callsOf(g, M, cs, d.team.id, netOf); return c ? [[d.team.id, c]] : []; }));
       put(`games/${id}.json`, { players: g.players.map(({ name, team, agent }: GameFile['players'][number]) => ({ name, team, agent })), rounds: g.rounds, calls }); if (existsSync(path.join(OUT, `setups/${id}.json`))) copy(`setups/${id}.json`); else put(`setups/${id}.json`, null);
     }
-    for (const [us, them] of [TEAMS, [...TEAMS].reverse()]) { const plan = ['claude', 'gpu', 'local'].map(w => planFor(us, them, map, w)).find(p => p); const to = path.join(DEMO, 'data/plans'); mkdirSync(to, { recursive: true }); writeFileSync(path.join(to, `${us}-${them}__${map}.json`), plan ? `${JSON.stringify({ plan })}\n` : ''); }
+    for (const [us, them] of [TEAMS, [...TEAMS].reverse()]) { const plan = ['claude', 'gpu', 'local'].map(w => planFor(us, them, map, w)).find(p => p); const to = path.join(DEMO, 'data/plans'); mkdirSync(to, { recursive: true }); writeFileSync(path.join(to, `${us}-${them}__${map}.json`), plan ? `${JSON.stringify({ plan })}\n` : '');
+      const K = packFor(us, them, map); put(`ask/${us}-${them}__${map}.json`, { system: rules(K), context: context(K, plan?.calls ?? plainPlan(K).calls), schema: SAID }); }   // what the model behind prep/gate.js is told
     console.log(map, info.maps[map]);
   }
   put('demo.json', info);
   const page = path.join(DEMO, 'index.html'); writeFileSync(page, readFileSync(page, 'utf8').replace('</title>', '</title>\n  <meta name="robots" content="noindex, nofollow" />')); writeFileSync(path.join(DEMO, 'robots.txt'), 'User-agent: *\nDisallow: /\n'); copyFileSync('prep/gate.js', path.join(DEMO, '_worker.js'));
+  writeFileSync(path.join(OUT, 'wrangler.jsonc'), `${JSON.stringify({ name: 'bull-run-demo', pages_build_output_dir: './demo', compatibility_date: '2026-06-20', ai: { binding: 'AI' } }, null, 2)}\n`);   // read by `wrangler pages deploy`, run from local-data
   writeFileSync(path.join(DEMO, 'NOTICE.txt'), `Bull Run, demo for the judges and organizers of "Sky's The Limit" 2026 (Cloud9 x JetBrains).\n\nThe files in data/ are derived from ${info.packed} of the ${info.all.toLocaleString('en')} matches in the hackathon's data set.\nMatch data: Copyright (c) GRID eSports GmbH and Riot Games, Inc. Ability data: Copyright (c) 2026 Cloud9 Esports, Inc. All rights reserved.\nThey are shown under the hackathon's data licence (section 4b) for judging only. Do not copy or reuse them.\nThe licence ends with the judging: this demo has to be taken offline then.\n`);
   const size = (d: string): number => readdirSync(d, { withFileTypes: true }).reduce((a, e) => a + (e.isDirectory() ? size(path.join(d, e.name)) : statSync(path.join(d, e.name)).size), 0); console.log(`${info.packed} of ${info.all} matches, ${(size(DEMO) / 1e6).toFixed(1)} MB in ${path.relative('.', DEMO)}`);
 }

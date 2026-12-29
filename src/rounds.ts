@@ -104,10 +104,11 @@ export async function showRounds(): Promise<void> {
   // ---------- Loading, and the clock ----------
   /** Works out where everybody walked, a round at a time, so that the page never stands still. */
   let busy = 0; const work = async () => { const mineNow = ++busy; soon(); for (const o of all.filter(fits)) { if (!alive || mineNow !== busy) return; if (o.way) continue; o.way = track(o.players, o.r, o.slots, view.path); await new Promise(f => setTimeout(f)); } };
+  const spelled = new Map<string, string>(), oneName = (n: string) => { const k = n.toLowerCase(); if (!spelled.has(k)) spelled.set(k, n); return spelled.get(k)!; };   // "CYN" in one match, "cyn" in the next: one player
   const load = async () => {
     for (const [g, G] of deck.games.entries()) {
       const file = await loadGame(G.seriesId, G.gameNumber).catch(() => null), m = M.games.findIndex(x => x[0] === G.seriesId && x[1] === G.gameNumber); if (!alive) return; games = g + 1; if (!file) continue;
-      const players = file.players.map(p => ({ name: p.name, agent: p.agent, us: p.team === team.id })), slots = players.flatMap((p, i) => (p.us ? [i] : [])); if (slots.length !== 5) continue;
+      const players = file.players.map(p => ({ name: p.team === team.id ? oneName(p.name) : p.name, agent: p.agent, us: p.team === team.id })), slots = players.flatMap((p, i) => (p.us ? [i] : [])); if (slots.length !== 5) continue;
       for (const r of file.rounds) { const R = M.rounds.find(x => x.g === m && x.n === r.n); all.push({ g, r, players, slots, side: r.atk === team.id ? 'atk' : 'def', buy: buyOf(r, slots), site: R?.site ?? null, hit: R?.hit != null ? R.hit * 1000 : null, way: null }); }
       ticks(); void work();
     }
