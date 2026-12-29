@@ -61,4 +61,4 @@ if (!args.includes('--aggregate-only')) { await extractAll(); missing(); }
 /** On their own, because they need more memory than Node gives a program by itself. */
 const step = (file: string) => new Promise<void>((ok, no) => spawn(process.execPath, ['--max-old-space-size=8000', file], { stdio: 'inherit' }).on('close', c => (c ? no(new Error(`${file} failed`)) : ok())));
 if (!args.includes('--extract-only')) { await fetchCallouts(); await aggregate(OUT); await step('prep/shape.ts'); await step('prep/nooks.ts');
-  await step('prep/throws.ts'); await step('prep/flight.ts'); await step('prep/after.ts'); await step('prep/agents.ts'); }   // what was thrown, how it flies, where it came down; and what each character does
+  await step('prep/throws.ts'); await step('prep/flight.ts'); await step('prep/utility.ts'); await step('prep/after.ts'); await step('prep/agents.ts'); }   // what was thrown, how it flies, where it came down; and what each character does

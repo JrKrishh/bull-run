@@ -9,6 +9,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Game } from './extract.ts';
+import { clearCheck, landsOf } from './clear.ts';
 import { writeAhead } from './ahead.ts';
 import { forecast, heldGames, TEAMWIDE, type Habit } from './forecast.ts';
 import { checkFinder, moments, writeMoments } from './moments.ts';
@@ -94,7 +95,7 @@ export async function aggregate(out: string) {
   const pred = await predict(out);
   // What each habit is worth next match, how each team plays, and which advice works. All checked on later matches.
   const games = listGames(out), spots = moments(games, callouts, m => rasters.get(m)?.b); writeMoments(out, spots); writeAhead(out, games, callouts, spots);
-  const casts = utility(games, m => rasters.get(m), callouts); writeUtility(out, casts); writeUtilityCheck(out, casts, callouts); writePlaybookCheck(out, casts);
+  const met: Parameters<typeof writeUtilityCheck>[3] = [], casts = utility(games, m => rasters.get(m), callouts, landsOf(out), met); writeUtility(out, casts, clearCheck(met)); writeUtilityCheck(out, casts, callouts, met); writePlaybookCheck(out, casts);
   const next = forecast(games, callouts, rasters), rows = measure(games, callouts), style = styles(games, callouts, rows), who = roles(games, callouts), record = review(rows), advice = judge(rows), live = today(games, callouts), own = places(games, callouts), stand = positions(games, callouts), at = new Map(games.map((g, i) => [g.id!, i]));
   writeFileSync(path.join(out, 'forecast.json'), JSON.stringify({ habits: next.metrics, style: style.held, roles: who.held, routes: next.routes, advice, rules: advice ? rules(rows) : [], today: { ...live.file, spots: own.file }, finder: checkFinder(spots, callouts), ways: stand.held, lines: stand.lines, linesCheck: stand.check }));
   /** Only today's roster: a habit of a player who left says nothing about the next match. */

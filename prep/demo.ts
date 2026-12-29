@@ -16,7 +16,7 @@ import { plainPlan } from '../src/gameplan.ts';
 import { ROW, STEP, zones, type Moments } from '../src/moments.ts';
 import { ask, placeIn, standing } from '../src/net.ts';
 import { playbook } from '../src/playbook.ts';
-import { abilitiesOf, BUYS, operator, readyKey, SORTS, type Utility } from '../src/utility.ts';
+import { abilitiesOf, BUYS, clearing, clearKey, forGun, operator, readyKey, SORTS, type Utility } from '../src/utility.ts';
 
 /** Cloud9 GC against SEN Otters, 17 August 2026: the first and the third map of the series. */
 const TEAMS = ['3429', '55796'], MAPS = ['lotus', 'split'];
@@ -40,7 +40,8 @@ export function fewUtility(U: Utility, ids: Set<string>, teams: string[], cs: Ca
     const their = U.games.filter(g => g.teams.includes(team)), picks = [{ last: 16 }, { last: 5 }, {}, ...[...new Set(their.map(g => g.patch))].map(patch => ({ patch }))];
     for (const side of ['atk', 'def'] as const) for (const pick of picks) {
       const q = { team, side, who: null, from: -99, to: 999, ...pick }; ready[readyKey('set', { ...q, buy: 'all' })] = playbook(U, q);
-      for (const buy of ['all', ...BUYS] as const) { ready[readyKey('op', { ...q, buy })] = operator(U, { ...q, buy }, sitesOf(cs)); for (const [sort] of SORTS) ready[readyKey(sort, { ...q, buy })] = abilitiesOf(U, { ...q, buy }, sort); }
+      for (const buy of ['all', ...BUYS] as const) { ready[readyKey('op', { ...q, buy })] = operator(U, { ...q, buy }, sitesOf(cs)); ready[readyKey('odin', { ...q, buy })] = operator(forGun(U, 'odin'), { ...q, buy }, sitesOf(cs)); for (const [sort] of SORTS) ready[readyKey(sort, { ...q, buy })] = abilitiesOf(U, { ...q, buy }, sort); }
+      if (side === 'def') for (const buy of ['all', ...BUYS] as const) for (const k of ready[readyKey('trap', { ...q, buy })] as ReturnType<typeof abilitiesOf>) for (const s of k.spots) { const key = clearKey(team, s); if (!ready[key]) { const c = clearing(U, team, s); ready[key] = { ...c, throws: c.throws.map(t => ({ ...t, seen: t.seen.filter(([r]) => mine.has(U.rounds[r].g)) })) }; } }
     }
   }
   return {
@@ -78,7 +79,9 @@ export function callsOf(g: any, M: Moments, cs: Callout[], team: string, netOf: 
   return { model: !!place, at };
 }
 
-async function pack(): Promise<void> {
+/** Working out what "Call the match" says takes nearly all of the time. `--same-calls` takes it from the demo that is there: only when the matches, the positions and the model are the same as then. */
+async function pack(same = process.argv.includes('--same-calls')): Promise<void> {
+  const kept = new Map<string, GameFile['calls']>(), dir = path.join(DEMO, 'data/games'); if (same) for (const f of readdirSync(dir)) kept.set(f.replace('.json', ''), (JSON.parse(readFileSync(path.join(dir, f), 'utf8')) as GameFile).calls);
   await (await import('vite')).build({ mode: 'demo', base: './', logLevel: 'warn', build: { outDir: DEMO, emptyOutDir: true } });
   const put = (f: string, o: unknown) => { const to = path.join(DEMO, 'data', f); mkdirSync(path.dirname(to), { recursive: true }); if (o instanceof Uint8Array) writeFileSync(to, o); else writeFileSync(to, JSON.stringify(o, short)); }, copy = (f: string) => { const to = path.join(DEMO, 'data', f); mkdirSync(path.dirname(to), { recursive: true }); copyFileSync(path.join(OUT, f), to); };
   const index = read<Index>('index.json'), all = loadMomentFiles(OUT), callouts = loadCallouts(OUT), netOf = netsIn(path.join(OUT, 'net')), info: Packed = { all: readdirSync(path.join(OUT, 'games')).filter(f => f.endsWith('.json')).length, packed: 0, maps: {} };
@@ -94,7 +97,7 @@ async function pack(): Promise<void> {
     const { at, ...few } = fewMoments(M, ids); put(`moments/${map}.json`, few); put(`moments/${map}.bin`, at);
     const { casts, ...book } = fewUtility({ ...read<Utility>(`utility/${map}.json`), casts: new Int16Array(new Uint8Array(readFileSync(path.join(OUT, `utility/${map}.bin`))).buffer) }, ids, TEAMS, cs); put(`utility/${map}.json`, book); put(`utility/${map}.bin`, new Uint8Array(casts.buffer));
     for (const id of ids) {
-      const g = read<any>(`games/${id}.json`), calls = Object.fromEntries(decks.filter(d => d.games.some(q => `${q.seriesId}-${q.gameNumber}` === id)).flatMap(d => { const c = callsOf(g, M, cs, d.team.id, netOf); return c ? [[d.team.id, c]] : []; }));
+      const g = read<any>(`games/${id}.json`), calls = kept.get(id) ?? Object.fromEntries(decks.filter(d => d.games.some(q => `${q.seriesId}-${q.gameNumber}` === id)).flatMap(d => { const c = callsOf(g, M, cs, d.team.id, netOf); return c ? [[d.team.id, c]] : []; }));
       put(`games/${id}.json`, { players: g.players.map(({ name, team, agent }: GameFile['players'][number]) => ({ name, team, agent })), rounds: g.rounds, calls }); if (existsSync(path.join(OUT, `setups/${id}.json`))) copy(`setups/${id}.json`); else put(`setups/${id}.json`, null);
     }
     for (const [us, them] of [TEAMS, [...TEAMS].reverse()]) { const plan = ['claude', 'gpu', 'local'].map(w => planFor(us, them, map, w)).find(p => p); const to = path.join(DEMO, 'data/plans'); mkdirSync(to, { recursive: true }); writeFileSync(path.join(to, `${us}-${them}__${map}.json`), plan ? `${JSON.stringify({ plan })}\n` : '');

@@ -26,8 +26,12 @@ export interface URound { g: number; n: number; atk: 0 | 1; buy: [Buy, Buy]; op:
 export interface UFight { r: number; s: number; t: number; x: number; y: number; ex: number; ey: number; how: 'kill' | 'death' | 'h' }
 /** Where an Operator player stood as the barriers dropped, and the name of that place. */
 export interface UStand { r: number; s: number; x: number; y: number; at: string }
-/** casts: six numbers each, see `cast`. Games are in date order, rounds in the order of games, casts in the order of rounds. */
-export interface Utility { teams: Record<string, string>; abilities: string[]; games: UGame[]; rounds: URound[]; fights: UFight[]; stands?: UStand[]; casts: Int16Array; ready?: Record<string, unknown> }
+/** A throw of the attackers at a trap (prep/clear.ts): the round, who, the ability, where they stood (feet, cm) and aimed, and where the trap was. lands: it came down on the trap; otherwise it was sent that way in the ten seconds before the first of them walked up. */
+export interface USent { r: number; s: number; ab: string; p: [number, number, number]; d: [number, number, number]; t: number; x: number; y: number; lands: boolean }
+/** The same for the Odin as rounds[].op, fights and stands hold for the Operator. */
+export interface UGun { has: [number, number][]; fights: UFight[]; stands: UStand[] }
+/** walks: round and place of every trap an attacker walked up to. casts: six numbers each, see `cast`. Games are in date order, rounds in the order of games, casts in the order of rounds. */
+export interface Utility { teams: Record<string, string>; abilities: string[]; games: UGame[]; rounds: URound[]; fights: UFight[]; stands?: UStand[]; odin?: UGun; walks?: [r: number, x: number, y: number][]; sent?: USent[]; casts: Int16Array; ready?: Record<string, unknown> }
 /** ready: only in the demo (prep/demo.ts), which carries what was counted instead of other teams' rounds. */
 export const readyKey = (kind: string, q: { team: string; side: Side; buy?: Buy | 'all'; last?: number; patch?: string }) => `${kind} ${q.team} ${q.side} ${q.buy ?? 'all'} ${q.patch ?? q.last ?? 0}`;
 export const WIDE = 6;
@@ -113,11 +117,39 @@ export function abilitiesOf(U: Utility, q: Ask, sort: Sort, R = roundsOf(U, q)):
 export const APART = 0.15;
 export const unlike = (s: { p: number; usual: number | null }): 'more' | 'less' | null => (s.usual == null ? null : s.p - s.usual >= APART ? 'more' : s.usual - s.p >= APART ? 'less' : null);
 
+// ---------- Getting past a trap ----------
+/** One way to throw at the traps of a spot: rounds and teams that did it from here, seconds into the round, and the latest such throw. */
+export interface Throw { ab: string; agent: string; x: number; y: number; k: number; teams: number; t: number; lands: boolean; show: Pick<USent, 'p' | 'd'>; /** round and second, newest first */ seen: [r: number, t: number][] }
+export interface Clearing { walks: number; throws: Throw[] }
+export const clearKey = (team: string, s: { x: number; y: number }) => `clear ${team} ${Math.round(s.x)} ${Math.round(s.y)}`;
+/** What teams threw at a trap here, most used first, against anybody's trap: `team` is the one whose spot it is, so its own attacks are left out. Three rounds and two teams at least. */
+export function clearing(U: Utility, team: string, s: { x: number; y: number }): Clearing {
+  if (U.ready) return (U.ready[clearKey(team, s)] ?? { walks: 0, throws: [] }) as Clearing;
+  const by = (r: number) => U.games[U.rounds[r].g].teams[U.rounds[r].atk], here = (x: number, y: number) => Math.hypot(x - s.x, y - s.y) <= NEAR, all = (U.sent ?? []).filter(q => here(q.x, q.y) && by(q.r) !== team), throws: Throw[] = [], rounds = (l: USent[]) => new Set(l.map(q => q.r)).size;
+  for (const lands of [true, false]) for (const ab of new Set(all.map(q => q.ab))) {
+    const left = all.filter(q => q.ab === ab && q.lands === lands);
+    while (left.length) {
+      let best: USent[] = []; for (const q of left) { const l = left.filter(o => Math.hypot(o.p[0] - q.p[0], o.p[1] - q.p[1]) <= NEAR); if (rounds(l) > rounds(best)) best = l; }
+      const k = rounds(best), teams = new Set(best.map(q => by(q.r))).size; if (k < LEAST) break; for (const q of best) left.splice(left.indexOf(q), 1); if (teams < 2) continue;
+      const last = best.reduce((a, q) => (q.r > a.r ? q : a)), t = best.map(q => q.t).sort((a, b) => a - b); throws.push({ ab, agent: ABILITIES[ab].agent, x: best.reduce((a, q) => a + q.p[0], 0) / best.length, y: best.reduce((a, q) => a + q.p[1], 0) / best.length, k, teams, t: t[t.length >> 1], lands, show: { p: last.p, d: last.d }, seen: [...new Map(best.map(q => [q.r, q.t]))].sort((a, b) => b[0] - a[0]) });
+    }
+  }
+  return { walks: new Set((U.walks ?? []).filter(([r, x, y]) => here(x, y) && by(r) !== team).map(w => w[0])).size, throws: throws.sort((a, b) => b.k - a.k) };
+}
+/** Who of a team would throw it: the player with that agent in the team's latest match on this map. */
+export function carriers(U: Utility, team: string): Map<string, string> { const g = U.games.filter(q => q.teams.includes(team)).at(-1), i = g ? g.teams.indexOf(team) * 5 : 0; return new Map(g?.agents.slice(i, i + 5).map((a, k) => [a, g.names[i + k]])); }
+/** What prep/clear.ts found over all walk-ups to a trap. yes, no: the share with and without; gap and err in points; halves: the gap in the earlier and the later matches. */
+export interface Effect { n: number; yes: number; no: number; gap: number; err: number; halves: [number, number]; held: boolean }
+export interface ClearCheck { walks: number; owner: { died: Effect; won: Effect }; close: { traded: Effect; won: Effect }; landed: { died: Effect; won: Effect } }
+
 interface Kept { said: number; was: number; rounds: number }
 /** What came of these numbers in later matches (prep/utility.ts): spots expected in 60% of rounds and more, by plain count (raw) and as printed (ours); spots a team uses clearly more than others; and the Operator. */
 export interface UtilityCheck {
   spots: number; rounds: number; bins: (Kept & { from: number })[]; over: { from: number; raw: Kept; ours: Kept }; more: Kept & { usual: number; beat: number; spots: number };
-  operator: { bought: Kept; time: Kept; forward: Kept; held: Kept; /** The place an Operator was expected at most, and how often any team's Operator is there. */ stood?: Record<Side, Kept & { usual: number }> };
+  clear?: ClearCheck; odin?: OperatorCheck; operator: OperatorCheck;
+}
+export interface OperatorCheck {
+  bought: Kept; time: Kept; forward: Kept; held: Kept; /** The place an Operator was expected at most, and how often any team's Operator is there. */ stood?: Record<Side, Kept & { usual: number }>;
 }
 
 // ---------- The Operator ----------
@@ -126,6 +158,14 @@ export const WINDOWS: [string, number, number][] = [['0 to 20 s', 0, 20], ['20 t
 export const FORWARD = 2500;
 /** Who has it, and how often it is bought, do come back in later matches; when it fights and how far forward do not (prep/utility.ts). Where it sets up hardly does: what everybody's Operator does on the map weighs as much as 14 of their own rounds. */
 const BOUGHT: Setting = { strength: 10, fade: 0.75, same: 0.2 }, HELD: Setting = { strength: 3, fade: 0.85, same: 0.2 }, STOOD: Setting = { strength: 14, fade: 0.75, same: 0.3 };
+/** The same file, read for another gun: everything below then counts the Odin instead of the Operator. */
+export type Gun = 'operator' | 'odin';
+const odins = new WeakMap<Utility, Utility>();
+export function forGun(U: Utility, gun: Gun): Utility {
+  if (gun === 'operator') return U; let V = odins.get(U);
+  if (!V) { const { has = [], fights = [], stands = [] } = U.odin ?? {}, ready = U.ready && Object.fromEntries(Object.entries(U.ready).flatMap(([k, v]) => (k.startsWith('odin ') ? [[k.replace('odin', 'op'), v]] : []))); V = { ...U, rounds: U.rounds.map((r, i) => ({ ...r, op: has[i] ?? [-1, -1] })), fights, stands, ready }; odins.set(U, V); }
+  return V;
+}
 export interface Count { k: number; n: number; usual: number | null }
 export interface Operator {
   rounds: number; with: number;                                            // rounds asked for, and those with an Operator
@@ -164,4 +204,16 @@ export interface Stood { places: { name: string; x: number; y: number; p: number
 export function stoodOf(U: Utility, team: string): Stood | null {
   const { setups: l } = operator(U, { team, side: 'def', buy: 'all', who: null, from: -99, to: 999, last: 16 }, []); if (!l.length || !l[0].n) return null;
   return { places: l.slice(0, 3).map(({ name, x, y, p, usual }) => ({ name, x, y, p, usual: usual! })), n: l[0].n, seen: l[0].seen.map(i => { const r = U.rounds[i], g = U.games[r.g]; return [g.id, g.n, r.n]; }) };
+}
+/** What the game plan takes from here, in one small file per map. odin: how often they buy it on full defence buys, and who has it if one player mostly does. past: the trap spot to expect most, what teams throw at it, and how often a death there is traded with three or more close, and without (nothing if that did not hold up). */
+export interface Odin { p: number; usual: number; who: string | null; seen: Stood['seen'] }
+export interface Past { ab: string; agent: string; name: string; x: number; y: number; p: number; throws: (Pick<Throw, 'ab' | 'agent' | 'k' | 'teams' | 'lands'> & { at: string })[]; traded: [three: number, fewer: number] | null; seen: Stood['seen'] }
+export interface Short { stood: Stood | null; odin: Odin | null; past: Past | null }
+export function shortOf(U: Utility, team: string, place: (x: number, y: number) => string, check?: ClearCheck): Short {
+  const q: Ask = { team, side: 'def', buy: 'all', who: null, from: -99, to: 999, last: 16 }, seen = (l: number[]): Stood['seen'] => l.map(i => { const r = U.rounds[i], g = U.games[r.g]; return [g.id, g.n, r.n]; }), o = operator(forGun(U, 'odin'), q, []), full = o.buys[3], top = o.holders.filter(h => h.p != null).sort((a, b) => b.p! - a.p!)[0], now = carriers(U, team);
+  const s = abilitiesOf(U, q, 'trap').flatMap(k => (now.has(k.agent) ? k.spots : [])).sort((a, b) => b.p - a.p)[0], c = s && clearing(U, team, s);
+  return {
+    stood: stoodOf(U, team), odin: full.p == null || full.usual == null ? null : { p: full.p, usual: full.usual, who: top && top.p! >= 0.5 ? top.name : null, seen: seen(o.fights.map(f => f.r).sort((a, b) => b - a)) },
+    past: !s || s.p < 0.3 || !c.throws.length ? null : { ab: s.ab, agent: ABILITIES[s.ab].agent, name: place(s.x, s.y), x: s.x, y: s.y, p: s.p, throws: c.throws.slice(0, 12).map(({ ab, agent, k, teams, lands, x, y }) => ({ ab, agent, k, teams, lands, at: place(x, y) })), traded: check?.close.traded.held ? [check.close.traded.yes, check.close.traded.no] : null, seen: seen(s.seen) },
+  };
 }

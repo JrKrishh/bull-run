@@ -2,6 +2,7 @@
 // and one click away from the rounds behind it. The words come from the built-in plan or from the AI strategist.
 import { loadDeck, loadForecast, loadIndex, loadMap, loadMore, loadNooks, titleCase, type Deck, type ForecastFile, type Index, type Job, type Play } from './data.ts';
 import { buildPack, different, PHASES, plainPlan, search, type Call, type Evidence, type Pack, type Phase, type Plan } from './gameplan.ts';
+import { abilityName } from './habits.ts';
 import { slides } from './brief.ts';
 import { briefing } from './briefing.ts';
 import { aim } from './finder.ts';
@@ -24,7 +25,7 @@ export async function showPlan() {
   let index: Index; try { index = await loadIndex(); } catch { app.replaceChildren(h('<div class="empty">No data yet. Run <code>npm run prep</code> with the GRID data next to this folder (see README), then reload.</div>')); return; }
   busy?.abort(); const { us, them } = settle(index);
   const [deck, map, F, mine, nooks] = await Promise.all([loadDeck(them.id, sel.map), loadMap(sel.map), loadForecast(), us.maps[sel.map] ? loadDeck(us.id, sel.map) : null, loadNooks(sel.map).catch(() => null)]), more = await loadMore(them.id, sel.map);
-  const K = buildPack(deck, mine, us.name, map, F, nooks, more), first = K.evidence.find(e => /^job:(?:duelAtk|entry):/.test(e.key))?.key.split(':')[2], tries = [first ? `How do we stop ${esc(first)}?` : 'What if they get the Operator?', K.evidence.some(e => e.key === 'opAt') ? 'Where will their Operator be?' : 'How do we take B?', 'Which of our habits can they read?']; let plan: Plan = plainPlan(K), lit = 0, status = '', writers: { id: string; name: string; talks?: boolean }[] = [], reply: { q: string; text: string; cites: string[]; bad: string[]; ai?: boolean } | null = null;
+  const K = buildPack(deck, mine, us.name, map, F, nooks, more), first = K.evidence.find(e => /^job:(?:duelAtk|entry):/.test(e.key))?.key.split(':')[2], tries = [first ? `How do we stop ${esc(first)}?` : 'What if they get the Operator?', K.evidence.some(e => e.key === 'opAt') ? 'Where will their Operator be?' : 'How do we take B?', ...K.evidence.filter(e => e.key.startsWith('past:')).map(e => `How do we get past their ${esc(abilityName(e.key.slice(5)))}?`), 'Which of our habits can they read?']; let plan: Plan = plainPlan(K), lit = 0, status = '', writers: { id: string; name: string; talks?: boolean }[] = [], reply: { q: string; text: string; cites: string[]; bad: string[]; ai?: boolean } | null = null;
   const ev = (id: string) => K.evidence.find(e => e.id === id), show = (l: string[]) => l.map(ev).filter(e => e != null);
 
   const el = h(`<div class="screen planpage">

@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import type { Deck, ForecastFile, Index, MapData, NookFile } from '../src/data.ts';
-import type { Stood } from '../src/utility.ts';
+import type { Short } from '../src/utility.ts';
 import { answer, CALL, lines, rules, tidy, type Writer } from '../src/coach.ts';
 import { buildPack, ideaFor, PHASES, plainPlan, problems, sortOf, vague, type Call, type Evidence, type Pack, type Phase, type Plan } from '../src/gameplan.ts';
 
@@ -126,7 +126,7 @@ export async function writePlan(w: Writer, K: Pack, tell: (e: object) => void = 
 export function packFor(us: string, them: string, map: string): Pack {
   if (![us, them, map].every(s => /^[\w-]+$/.test(s))) throw new Error('bad request');
   const maybe = <T>(f: string) => (existsSync(path.join(OUT, f)) ? read<T>(f) : null), mine = maybe<Deck>(`decks/${us}__${map}.json`);
-  return buildPack(read<Deck>(`decks/${them}__${map}.json`), mine, read<Index>('index.json').teams.find(t => t.id === us)?.name ?? 'Your team', read<MapData>(`maps/${map}.json`), read<ForecastFile>('forecast.json'), maybe<NookFile>(`nooks/${map}.json`), { people: maybe(`agents/${them}.json`), used: maybe(`agents/${them}__${map}.json`), check: maybe('agents/check.json'), after: maybe(`after/${map}.json`), stood: maybe<Record<string, Stood>>(`utility/${map}.op.json`)?.[them] });
+  return buildPack(read<Deck>(`decks/${them}__${map}.json`), mine, read<Index>('index.json').teams.find(t => t.id === us)?.name ?? 'Your team', read<MapData>(`maps/${map}.json`), read<ForecastFile>('forecast.json'), maybe<NookFile>(`nooks/${map}.json`), { people: maybe(`agents/${them}.json`), used: maybe(`agents/${them}__${map}.json`), check: maybe('agents/check.json'), after: maybe(`after/${map}.json`), ...maybe<Record<string, Short>>(`utility/${map}.op.json`)?.[them] });
 }
 // Plans are kept until the opponent plays another match on the map. They cite evidence by a name that survives a rebuild ("them/route:B", "play:near"), not by its place in the list.
 export const nameOf = (e: Evidence) => (e.group === 'them' || e.group === 'you' ? `${e.group}/${e.key}` : e.key), dataOf = (them: string, map: string) => { const { games } = read<Deck>(`decks/${them}__${map}.json`); return `${games[0].date} ${games.length}`; };

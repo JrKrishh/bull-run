@@ -41,7 +41,9 @@ No model installed? The plan still works: the same evidence written out in plain
 
 **After the plant** shows where they plant, what is thrown at the spike and from where, how it flies and how long the ground stays blocked, where Nanoswarms lie, and where each of them waits. "Throw it" plays the flight on the 3D map with a clock, "Stand where they stood" shows the spike from the thrower's place, and the card beside it says when a throw comes, when to let go, and by when a defuse has to start. It also says how often this team does it at all, next to everybody on the map, and which of its players do it elsewhere.
 
-**Playbook** answers "where does their sentinel put the traps, and where does their Operator set up?" It covers 61 abilities in five groups (traps, recon, smokes, stall, flashes) and the Operator, for both teams. Filter by side, buy, player, agents, patch, last games and time in the round. Each spot shows how often it was used, how often other teams with that agent use it, what to expect next match, and the rounds to watch. The Operator page has who carries it, on which buys, where to expect it as the barriers drop, where they fight first, and when. Players who have left the team are marked.
+**Playbook** answers "where does their sentinel put the traps, and where does their Operator set up?" It covers 61 abilities in five groups (traps, recon, smokes, stall, flashes) and two guns, the Operator and the Odin, for both teams. Filter by side, buy, player, agents, patch, last games and time in the round. Each spot shows how often it was used, how often other teams with that agent use it, what to expect next match, and the rounds to watch. The page for the guns has who carries it, on which buys, where to expect it as the barriers drop, where they fight first, and when. Players who have left the team are marked.
+
+Under every trap of the defenders stands **how to get past it**: whom to take out first, how many to go in with, and what other teams throw at that same trap, from where. First what your own five can throw, then what other agents could. "Lands on it" is worked out from the aim and the measured map, not from the aim alone: most throws aimed at a trap come down about 15 m away from it. Each throw is drawn on the map, and "Watch" opens the real rounds. The strategist knows it too: ask "How do we get past their Razorvine?"
 
 Its **set plays** are two or more abilities that a team throws together, from the same spots at the same time, in the opening of round after round. Each play is drawn step by step on the map, with a clock you can run and where their five stood in the rounds it was used. Beside it: how often, how often other teams do the same, what to expect next match, how often the rest followed once the first two were out, where it went, which agents it needs, and the real rounds. Look at your own team there too: that is what the opponent can prepare for.
 
@@ -76,7 +78,7 @@ Claude and the GPU job get the evidence list only (habit sentences and player na
 
 **The trained model** behind "Call the match" is optional too: `npm run train` after `npm run prep`. It needs Python with PyTorch and a graphics card with 4 GB, takes about two hours, and trains only on this machine: the data and the weights never leave it. Without it the app calls the match by search alone.
 
-**A demo for the judges.** `npm run demo` (5 to 13 min, after `npm run prep` and `npm run plans`) packs one real series into plain files that need no server and none of the original data: Cloud9 GC against SEN Otters on Lotus and Split, 20 of the 2,075 matches, in `local-data/demo/`. `npm run demo:open` shows it at http://localhost:5401, and any other file server does too. All eleven screens work, and a line under the menu says on each what is different from the full version. What the app counts from every team's matches is counted beforehand and only the results go in, and so does what the trained model says: the demo has no other team's rounds and no weights in it. It is made from licensed data like everything in `local-data/`: never commit it, show it for judging only, and take it down when the judging ends.
+**A demo for the judges.** `npm run demo` (5 to 13 min, after `npm run prep` and `npm run plans`; `npm run demo -- --same-calls` takes ten seconds and keeps what "Call the match" said, for when only the app, the plans or the Playbook changed) packs one real series into plain files that need no server and none of the original data: Cloud9 GC against SEN Otters on Lotus and Split, 20 of the 2,075 matches, in `local-data/demo/`. `npm run demo:open` shows it at http://localhost:5401, and any other file server does too. All eleven screens work, and a line under the menu says on each what is different from the full version. What the app counts from every team's matches is counted beforehand and only the results go in, and so does what the trained model says: the demo has no other team's rounds and no weights in it. It is made from licensed data like everything in `local-data/`: never commit it, show it for judging only, and take it down when the judging ends.
 
 The demo's four plans (both teams, both maps) were written by Claude Opus 5.6 in a Claude Code session. It got the app's own prompts, answered them as files, and every call went through the same fact checker as any other model's. Questions are answered live: `prep/gate.js` passes them to Gemma 4 26B on Cloudflare Workers AI, together with the packed evidence and the plan. The page sends only the question, checks the answer before showing it, and shows the matching evidence at once either way. It runs on the free daily share and costs nothing; when that is used up, or when the demo runs from plain files as in `npm run demo:open`, questions are looked up in the evidence. To try it with the model, run `npx wrangler pages dev --ai AI` in `local-data/` (it needs a Cloudflare login).
 
@@ -211,6 +213,23 @@ So a play is worth preparing for and worth calling out at the second ability, an
 So the app says "80% of their Operator fights come in the first 20 seconds" as something that happened, puts the usual next to it, and tells you not to plan on it. Who carries it does last: the player expected to have it had it in 82% of the Operator rounds (we said 66%, so the number on screen is on the careful side).
 
 Where it sets up hardly lasts either. On defence, the likeliest place we name held their Operator in 26% of the next match's Operator rounds (we said 27%), the same as for any team on that map; on attack in 38% (we said 36%, any team 35%). So the page lists the places to check with a careful chance each, leans on what everybody's Operator does there, and says that their old spots are not a promise.
+
+The Odin was tested the same way. How often a team buys it lasts (we said 18 points away from other teams, it was 27), and so does who carries it: the player we named had it in 96% of the next match's Odin rounds (we said 68%). When it fights and where it sets up do not. The strategist brings it up only for a team that buys it at least 10 points more often than others.
+
+## Getting past a trap: what helps and what does not
+
+`prep/clear.ts` looks at every time an attacker was the first to walk up to a defender's trap: 17,760 times. It compares only cases that were otherwise alike: as many alive on each side, and, depending on the question, the same trap, map, buy or time in the round. It calls something proven only if it is clear of chance and the earlier and the later half of the matches agree. The last four rows are about traps whose owner is alive with a defender close by.
+
+| Compared with alike rounds without it | Rounds with it | Without | With | Held in both halves |
+|---|---|---|---|---|
+| The trap's owner is already dead, not another defender: first attacker in dies | 2,266 | 19% | **16%** | yes |
+| The same: round won | 2,266 | 66% | **70%** | yes |
+| Three or more go in close together: a first death is traded | 1,251 | 19% | **31%** | yes |
+| The same: round won | 4,802 | 46% | 45% | no |
+| A throw came down on the trap: first attacker in dies | 645 | 26% | 26% | no |
+| The same: round won | 645 | 47% | 45% | no |
+
+So the app says "kill the owner first" and "go in with three or more close", with these numbers. It shows the throws as what teams do, and says next to them that no throw is proven to save the first attacker.
 
 ## Holds, crosshairs, peeks, smokes and entries
 

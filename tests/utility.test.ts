@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Game, Round } from '../prep/extract.ts';
 import { utility } from '../prep/utility.ts';
-import { abilitiesOf, ABILITIES, cast, expect as next, operator, PLACED, roundsOf, spotsOf, stoodOf, unlike, type Ask, type Utility } from '../src/utility.ts';
+import { clearCheck, effect, trapWork } from '../prep/clear.ts';
+import { abilitiesOf, ABILITIES, carriers, cast, clearing, expect as next, forGun, operator, PLACED, roundsOf, shortOf, spotsOf, stoodOf, unlike, type Ask, type USent, type Utility } from '../src/utility.ts';
 
 const names = Object.keys(ABILITIES), ask: Ask = { team: 'T', side: 'def', buy: 'all', who: null, from: -99, to: 999 };
 /** Matches of T against U, then of V against U. T defends every round; row: [round, slot, ability, s, x cm, y cm, radians]. */
@@ -51,4 +52,40 @@ describe('the files behind it', () => {
   const U = utility([{ startedAt: '', gameNumber: 1, load: () => game }], () => ({ b: { min: { x: 0, y: 0 } }, w: 100, h: 100, c: new Uint32Array(10000).fill(2) }), new Map([['m', [{ name: 'Mid', sup: '', x: 0, y: 0 }, { name: 'A Site', sup: 'A', x: 9000, y: 9000 }]]])).get('m')!;
   it('puts players in slots by team, and trusts the abilities over a wrong agent name', () => { expect(U.games[0].names.slice(5)).toEqual(['n1', 'n3', 'n5', 'n7', 'n9']); expect(U.games[0].agents[5]).toBe('cypher'); expect(U.rounds[0]).toMatchObject({ atk: 1, op: [5, -1] }); expect(U.fights[0]).toMatchObject({ s: 5, t: 9, how: 'kill', ex: 3 }); });
   it('keeps the casts it can place, before the plant, of the agent who owns the ability', () => { const l = [...Array(U.casts.length / 6).keys()].map(i => cast(U, i)); expect(l.map(x => [x.s, U.abilities[x.ab]])).toEqual([...Array(5).fill([5, 'trapwire']), [0, 'dark-cover']]); expect(l[0].y).toBeGreaterThan(700); expect(l[5]).toMatchObject({ x: 500, y: 700, t: 2 }); });
+});
+
+describe('getting past a trap', () => {
+  // A trapwire of D1 (slot 5) on the floor at 5000, 0. A0 walks along the line and passes it at 12.5 s; A1 stays 10 m behind, A2 to A4 far away.
+  const five = [0, 1, 2, 3, 4], D = [5, 6, 7, 8, 9], c = (t: number, s: number, ab: string, x: number, dx = 1) => ({ t, s, ab, sl: 'ABILITY_1', x, y: 0, z: 0, dx, dy: 0, dz: 0, q: 'ok' });
+  const round = (more: object = {}) => ({ n: 2, atk: 'A', win: 'A', len: 90000, load: Array(10).fill(4000), gun: [], hits: [], plant: null, kills: [], casts: [c(-5000, 5, 'trapwire', 5000, 0)], snaps: [0, 5000, 10000, 15000, 20000].map(t => [t, t / 2.5, 0, Math.max(0, t / 2.5 - 1000), 0, ...[2, 3, 4].flatMap(() => [-9000, 9000]), 6000, 0, ...[6, 7, 8, 9].flatMap(() => [9000, 9000])]), ...more }) as unknown as Round;
+  const work = (r: Round, lands: [number, number][] = []) => trapWork(r, five, D, 'm', undefined, () => lands);
+  it('knows who walks up to it first, who is near, and what became of them', () => {
+    const { walks: [w], sent } = work(round({ kills: [{ t: 13500, k: 5, v: 0, w: 'vandal', kx: 6000, ky: 0, vx: 5400, vy: 0 }, { t: 15000, k: 1, v: 5, w: 'vandal', kx: 4500, ky: 0, vx: 6000, vy: 0 }] }));
+    expect(w).toMatchObject({ s: 0, x: 5000, y: 0, ab: 'trapwire', owner: true, a: 5, d: 5, near: 2, guard: 1, full: true, hit: false, died: true, traded: true, won: true }); expect(w.t).toBeGreaterThan(10000); expect(w.t).toBeLessThan(13000); expect(sent).toEqual([]);
+    expect(work(round({ kills: [{ t: 6000, k: 1, v: 5, w: 'vandal', kx: 0, ky: 0, vx: 6000, vy: 0 }] })).walks[0]).toMatchObject({ owner: false, d: 4 }); expect(work(round({ casts: [...round().casts, c(16000, 5, 'trapwire', 9000, 0)] })).walks).toHaveLength(1); expect(work(round({ plant: { t: 8000, s: 0, x: 0, y: 0 } })).walks).toEqual([]);
+  });
+  it('counts a throw only when it comes down on the trap, not because it was aimed at it', () => {
+    const shot = round({ casts: [...round().casts, c(6000, 1, 'shock-bolt', 1000)] }); expect(work(shot, [[9000, 0]])).toMatchObject({ sent: [], walks: [{ hit: false }] });
+    expect(work(shot, [[9000, 0], [5300, 0]])).toMatchObject({ sent: [{ x: 5000, y: 0, lands: true }], walks: [{ hit: true }] });
+    expect(work(round({ casts: [...round().casts, c(9000, 1, 'haunt', 2600), c(9000, 2, 'haunt', 2600, -1), c(1000, 1, 'prowler', 2600), c(9000, 1, 'dark-cover', 2600)] })).sent.map(s => [s.c.ab, s.c.s, s.lands])).toEqual([['haunt', 1, false]]);   // the wrong way, too early, and a smoke are left out
+  });
+  it('compares like with like, and calls it proven only if both halves agree', () => {
+    const rows = (n: number, yes: number, no: number, flip = false) => [0, 1].flatMap(half => ['x', 'y'].flatMap(g => [...Array(n).keys()].flatMap(i => [{ g, has: true, came: i / n < (flip && half ? no : yes) }, { g, has: false, came: i / n < (flip && half ? yes : no) }]))), of = (l: ReturnType<typeof rows>) => effect(l, r => r.has, r => r.came, r => r.g);
+    expect(of(rows(100, 0.5, 0.2))).toMatchObject({ n: 400, yes: 0.5, no: 0.2, gap: 30, halves: [30, 30], held: true }); expect(of(rows(100, 0.5, 0.2, true)).held).toBe(false); expect(of(rows(10, 0.5, 0.4)).held).toBe(false);
+    expect(effect([{ g: 'x', has: true, came: true }, { g: 'y', has: false, came: false }], r => r.has, r => r.came, r => r.g)).toMatchObject({ n: 0, held: false }); expect(clearCheck([]).walks).toBe(0);   // nothing alike to compare with
+  });
+  // Rounds 0-9: U attacks T, 10-59: U attacks V. A trap of the defenders at 0, 0 in all of them.
+  const U = build([{ teams: ['T', 'U'], rounds: 10 }, { teams: ['V', 'U'], rounds: 50 }], [...Array(8).keys(), ...[...Array(40).keys()].map(r => r + 10)].map(r => [r, 0, 'trapwire', -5, 0, 0, 0])), sent = (r: number, ab: string, x: number, lands: boolean, at = 0): USent => ({ r, s: 6, ab, p: [x, 0, 0], d: [-1, 0, 0], t: 20 + r, x: at, y: 0, lands });
+  U.walks = [...Array(60).keys()].map(r => [r, r < 50 ? 100 : 9000, 0]); U.sent = [...[1, 2, 3, 12].map(r => sent(r, 'shock-bolt', 2000, true)), ...[4, 5].map(r => sent(r, 'haunt', 1500, false)), ...[6, 7, 8].map(r => sent(r, 'shock-bolt', 2000, true, 9000))];
+  it('lists what several teams throw at the traps of a spot, and who of a team would', () => {
+    expect(clearing(U, 'T', { x: 0, y: 0 })).toEqual({ walks: 50, throws: [] });   // one team only: no common way
+    U.rounds[12].atk = 0; const { throws } = clearing(U, 'T', { x: 0, y: 0 }); expect(throws).toHaveLength(1); expect(throws[0]).toMatchObject({ ab: 'shock-bolt', agent: 'sova', k: 4, teams: 2, x: 2000, lands: true, seen: [[12, 32], [3, 23], [2, 22], [1, 21]] }); expect(clearing(U, 'V', { x: 0, y: 0 }).walks).toBe(49);   // its own attack is left out
+    expect(carriers(U, 'T').get('sova')).toBe('d'); expect(carriers(U, 'nobody').size).toBe(0);
+    expect(shortOf(U, 'T', () => 'A Main', undefined).past).toMatchObject({ ab: 'trapwire', agent: 'cypher', name: 'A Main', throws: [{ ab: 'shock-bolt', at: 'A Main', k: 4 }], traded: null });
+  });
+  it('reads the same file for the Odin', () => {
+    const G = build([{ teams: ['T', 'U'], rounds: 10, op: Array(10).fill(2) }, { teams: ['V', 'U'], rounds: 50 }], []); G.odin = { has: G.rounds.map((_, i) => (i < 4 ? [-1, 3] : [-1, -1])), fights: [{ r: 0, s: 3, t: 5, x: 0, y: 0, ex: 1, ey: 0, how: 'kill' }], stands: [] };
+    expect(operator(G, ask, []).holders[0]).toMatchObject({ name: 'c', k: 10 }); expect(operator(forGun(G, 'odin'), ask, []).holders).toMatchObject([{ name: 'd', k: 4, n: 4 }]); expect(forGun(G, 'operator')).toBe(G); expect(shortOf(G, 'T', () => '').odin).toMatchObject({ usual: 0, who: 'd', seen: [['s0', 1, expect.any(Number)]] });
+    expect(operator(forGun({ ...G, ready: { 'odin T def all 0': { with: 7 }, 'op T def all 0': { with: 1 } } }, 'odin'), ask, []).with).toBe(7);
+  });
 });
