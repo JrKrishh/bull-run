@@ -18,12 +18,13 @@ export function landsOf(out: string): Lands {
 }
 
 /** A throw at a trap: the cast, where the trap stood, and whether it came down on it or was only sent that way. */
-export interface Sent { c: Cast; x: number; y: number; lands: boolean }
+/** off: how far from the trap it came down, or for something sent toward it, how far past the trap its line goes (cm). */
+export interface Sent { c: Cast; x: number; y: number; lands: boolean; off: number }
 /** The first attacker within 5 m of a trap that was still where it was put. near: attackers within 18 m, guard: defenders within 20 m. */
 export interface WalkUp { x: number; y: number; ab: string; t: number; s: number; owner: boolean; a: number; d: number; near: number; guard: number; full: boolean; hit: boolean; died: boolean; traded: boolean; won: boolean }
 
 export function trapWork(r: Round, A: number[], D: number[], map: string, R: Raster | undefined, lands: Lands): { walks: WalkUp[]; sent: Sent[] } {
-  const end = r.plant?.t ?? r.len, walks: WalkUp[] = [], sent = new Map<Cast, Sent & { off: number }>(), dead = new Map([...A, ...D].map(s => [s, deathTime(r, s)]));
+  const end = r.plant?.t ?? r.len, walks: WalkUp[] = [], sent = new Map<Cast, Sent>(), dead = new Map([...A, ...D].map(s => [s, deathTime(r, s)]));
   const ways = new Map([...A, ...D].map(s => { const l: [number, number, number][] = []; for (const n of r.snaps) { const t = n[0] as number, x = n[1 + s * 2], y = n[2 + s * 2]; if (t >= 0 && t <= Math.min(end, dead.get(s)!) && x != null && y != null) l.push([t, x, y]); } const k = r.kills.find(q => q.v === s); if (k && k.t <= end) l.push([k.t, k.vx, k.vy]); return [s, l] as const; }));
   const at = (s: number, t: number): [number, number] | null => { const l = ways.get(s)!, i = l.findIndex(p => p[0] >= t); if (i < 0) { const z = l.at(-1); return z && t - z[0] < 3000 ? [z[1], z[2]] : null; } if (!i) return [l[0][1], l[0][2]]; const a = l[i - 1], b = l[i], u = (t - a[0]) / Math.max(1, b[0] - a[0]); return [a[1] + u * (b[1] - a[1]), a[2] + u * (b[2] - a[2])]; };
   const down = new Map<Cast, [number, number][]>(), thrown = r.casts.filter(c => A.includes(c.s) && ABILITIES[c.ab] && c.sl !== 'PASSIVE' && c.q === 'ok' && c.t > 0 && c.t < end);
@@ -40,7 +41,7 @@ export function trapWork(r: Round, A: number[], D: number[], map: string, R: Ras
     const alive = (l: number[]) => l.filter(s => dead.get(s)! > t - 1), close = (l: number[], m: number) => alive(l).filter(s => { const p = at(s, t); return p && far(...p) < m; }).length, k = r.kills.find(q => q.v === who && q.t < t + 6000);
     walks.push({ x: px, y: py, ab: c.ab, t, s: who, owner: dead.get(c.s)! > t, a: alive(A).length, d: alive(D).length, near: close(A, 1800), guard: close(D, 2000), full: econ(r, A) === 'full', hit, died: !!k, traded: !!k && r.kills.some(q => q.v === k.k && q.t > k.t && q.t < k.t + 4000), won: r.win === r.atk });
   }
-  return { walks, sent: [...sent.values()].map(({ off: _, ...s }) => s) };
+  return { walks, sent: [...sent.values()] };
 }
 
 /** With and without something, among cases that are otherwise alike (`like`): the shares, the gap in points and its 95% margin, and the gap in the earlier and the later half of the matches. held: the same way in both halves and more than chance. */

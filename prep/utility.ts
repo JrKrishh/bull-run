@@ -33,7 +33,7 @@ export function utility(games: GameRef[], raster: (map: string) => Raster | unde
         else { const p = deathTime(r, s) > 20000 ? posNear(r, s, 20000, 6000) : null; if (p) fights.push({ r: at, s: me, t: 20, x: to(p[0]), y: to(p[1]), ex: to(p[0]), ey: to(p[1]), how: 'h' }); }
       }
       const { walks, sent } = trapWork(r, A, D, g.map, R, lands); for (const w of walks) { met.push({ ...w, map: g.map }); U.walks.push([at, to(w.x), to(w.y)]); }
-      for (const { c, x, y, lands: on } of sent) { const s = slot.get(c.s)!; if (agents[s] === ABILITIES[c.ab].agent) U.sent.push({ r: at, s, ab: c.ab, p: [to(c.x), to(c.y), to(c.z)], d: [c.dx, c.dy, c.dz], t: +(c.t / 1000).toFixed(1), x: to(x), y: to(y), lands: on }); }
+      for (const { c, x, y, lands: on, off } of sent) { const s = slot.get(c.s)!; if (agents[s] === ABILITIES[c.ab].agent) U.sent.push({ r: at, s, ab: c.ab, p: [to(c.x), to(c.y), to(c.z)], d: [c.dx, c.dy, c.dz], t: +(c.t / 1000).toFixed(1), x: to(x), y: to(y), lands: on, off: to(off) }); }
       for (const c of r.casts) {
         const ab = names.indexOf(c.ab), s = slot.get(c.s); if (ab < 0 || s === undefined || c.q === 'missing_both' || c.q === 'grid-only' || agents[s] !== ABILITIES[c.ab].agent || c.t > 160000 || (r.plant && c.t > r.plant.t)) continue;
         const [x, y] = PLACED.has(c.ab) ? landing(R, c) : [c.x, c.y]; U.casts.push(at, s | (ab << 4), Math.max(-600, Math.round(c.t / 100)), Math.round(x / 10), Math.round(y / 10), Math.round(1000 * Math.atan2(c.dy, c.dx)));

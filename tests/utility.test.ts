@@ -80,6 +80,7 @@ describe('getting past a trap', () => {
   it('lists what several teams throw at the traps of a spot, and who of a team would', () => {
     expect(clearing(U, 'T', { x: 0, y: 0 })).toEqual({ walks: 50, throws: [] });   // one team only: no common way
     U.rounds[12].atk = 0; const { throws } = clearing(U, 'T', { x: 0, y: 0 }); expect(throws).toHaveLength(1); expect(throws[0]).toMatchObject({ ab: 'shock-bolt', agent: 'sova', k: 4, teams: 2, x: 2000, lands: true, seen: [[12, 32], [3, 23], [2, 22], [1, 21]] }); expect(clearing(U, 'V', { x: 0, y: 0 }).walks).toBe(49);   // its own attack is left out
+    const W = { ...U, sent: U.sent!.map(q => ({ ...q, off: q.r === 2 ? 40 : 300 })) }; expect(clearing(W, 'T', { x: 0, y: 0 }).throws[0].show).toEqual({ p: [2000, 0, 0], d: [-1, 0, 0] }); W.sent[1].d = [-1, 0, 0.5]; expect(clearing(W, 'T', { x: 0, y: 0 }).throws[0].show.d).toEqual([-1, 0, 0.5]);   // the one that came down closest is drawn
     expect(carriers(U, 'T').get('sova')).toBe('d'); expect(carriers(U, 'nobody').size).toBe(0);
     expect(shortOf(U, 'T', () => 'A Main', undefined).past).toMatchObject({ ab: 'trapwire', agent: 'cypher', name: 'A Main', throws: [{ ab: 'shock-bolt', at: 'A Main', k: 4 }], traded: null });
   });
