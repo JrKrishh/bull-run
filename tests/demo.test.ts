@@ -1,7 +1,7 @@
 // The judges' demo may carry only its own matches: what leaves the full data, on invented rounds.
 import { describe, expect, it } from 'vitest';
 import { fewAfter, fewMoments, fewUsed, fewUtility } from '../prep/demo.ts';
-import type { After } from '../src/after.ts';
+import { often, type After } from '../src/after.ts';
 import { ofKey, ways, type Used, type UsedFile } from '../src/agents.ts';
 import { ROW, type MomentRound, type Moments } from '../src/moments.ts';
 import { playbook } from '../src/playbook.ts';
@@ -25,15 +25,16 @@ describe('the playbook in the demo', () => {
   const full: Utility = { teams: { T: 'T', U: 'U', V: 'V', W: 'W' }, abilities: names, games: [], rounds: [], fights: [], casts: new Int16Array(0) };
   ([['T', 'U'], ['V', 'W'], ['T', 'U'], ['V', 'W']] as [string, string][]).forEach((teams, g) => {
     full.games.push({ id: `s${g}`, n: 1, date: `2026-01-1${g}`, patch: g > 1 ? '12.1' : '12.0', teams, names: teams.flatMap(t => [1, 2, 3, 4, 5].map(i => `${t}${i}`)), agents: [...five, ...five] });
-    for (let n = 1; n <= (teams[0] === 'T' ? 8 : 30); n++) { const r = full.rounds.length; full.rounds.push({ g, n, atk: 0, buy: [n === 1 ? 'pistol' : 'full', 'full'], op: [n % 2 ? 4 : -1, -1], site: 'A', won: 1 }); if (teams[0] === 'T' ? n % 2 : n < 3) [['recon-bolt', 0, 1], ['dark-cover', 1, 3], ['fault-line', 2, 5]].forEach(([ab, s, t]) => rows.push([r, (s as number) | (names.indexOf(ab as string) << 4), (t as number) * 10, 10, 10, 0])); }
+    for (let n = 1; n <= (teams[0] === 'T' ? 8 : 30); n++) { const r = full.rounds.length; full.rounds.push({ g, n, atk: 0, buy: [n === 1 ? 'pistol' : 'full', 'full'], op: [n % 2 || teams[0] === 'V' ? 4 : -1, -1], site: 'A', won: 1 }); if (teams[0] === 'T' ? n % 2 : n < 3) [['recon-bolt', 0, 1], ['dark-cover', 1, 3], ['fault-line', 2, 5]].forEach(([ab, s, t]) => rows.push([r, (s as number) | (names.indexOf(ab as string) << 4), (t as number) * 10, 10, 10, 0])); }
   });
-  full.fights.push({ r: 0, s: 4, t: 12, x: 0, y: 0, ex: 900, ey: 0, how: 'kill' }); full.casts = Int16Array.from(rows.flat());
+  full.fights.push({ r: 0, s: 4, t: 12, x: 0, y: 0, ex: 900, ey: 0, how: 'kill' }); full.stands = full.rounds.flatMap((q, r) => (q.op[0] < 0 ? [] : [{ r, s: 4, x: r, y: 0, at: r % 3 ? 'Mid' : 'A Main' }])); full.casts = Int16Array.from(rows.flat());
   const few = JSON.parse(JSON.stringify({ ...fewUtility(full, new Set(['s0-1', 's2-1']), ['T', 'U'], cs), casts: [] })) as Utility, ask = { side: 'atk' as const, who: null, from: -99, to: 999 };
   it('shows what the full version counts from every match', () => {
     for (const team of ['T', 'U']) for (const pick of [{ last: 16 }, { last: 5 }, {}, { patch: '12.0' }]) for (const buy of ['all', 'full', 'pistol'] as const) {
       const q = { ...ask, team, buy, ...pick }, same = (a: unknown, b: unknown) => expect(a).toEqual(JSON.parse(JSON.stringify(b)));
       same(playbook(few, q), playbook(full, q)); same(operator(few, q, cs), operator(full, q, cs)); same(abilitiesOf(few, q, 'recon'), abilitiesOf(full, q, 'recon')); same(abilitiesOf(few, q, 'smoke'), abilitiesOf(full, q, 'smoke'));
     }
+    expect(operator(few, { ...ask, team: 'T', buy: 'all' }, cs).setups.map(s => s.name).sort()).toEqual(['A Main', 'Mid']);
     expect(playbook(few, { ...ask, team: 'T' }).plays[0].usual).toBeGreaterThan(0); expect(abilitiesOf(few, { ...ask, team: 'T', buy: 'all' }, 'recon')[0].spots[0].usual).toBeGreaterThan(0);
   });
   it('carries nothing of the others', () => {
@@ -52,6 +53,10 @@ describe('characters and throws in the demo', () => {
   it('takes only the packed plants, and what was thrown at them', () => {
     const plant = (g: number) => ({ g, n: 1, atk: 0, site: 'A', x: 0, y: 0 }), A = { teams: { T: 'T', U: 'U', V: 'V' }, games: [{ id: 's0', n: 1, teams: ['T', 'U'] }, { id: 's1', n: 1, teams: ['T', 'V'] }], plants: [plant(0), plant(1), plant(1)], throws: [{ p: 0, ab: 'a' }, { p: 2, ab: 'b' }], check: { burn: {} } } as unknown as After, q = fewAfter(A, new Set(['s1-1']), []);
     expect(q.games.map(g => g.id)).toEqual(['s1']); expect(q.plants.map(p => p.g)).toEqual([0, 0]); expect(q.throws).toEqual([{ p: 1, ab: 'b' }]); expect(Object.keys(q.teams)).toEqual(['T', 'V']); expect(q.check).toBe(A.check);
+  });
+  it('keeps how rare throws are here, and what its own players do on other maps', () => {
+    const A = { teams: { T: 'T', V: 'V' }, games: [0, 1].map(g => ({ id: `s${g}`, n: 1, teams: ['T', 'V'], names: [...'abcdefghij'], agents: [] })), plants: [0, 1].map(g => ({ g, n: 1, atk: 0, site: 'A', x: 3000, y: 0, at: 0 })), throws: [{ p: 0, s: 0, ab: 'snake-bite', t: 5000, from: [0, 0, 0], on: true }], check: { burn: {} }, own: { T: [['a', 'snake-bite', 'pearl', 4], ['old', 'snake-bite', 'pearl', 2]], V: [['f', 'snake-bite', 'haven', 1]] } } as unknown as After, q = fewAfter(A, new Set(['s1-1']), ['T']);
+    expect(often(A, null)).toEqual([1, 2]); expect(often(q, null)).toEqual([1, 2]); expect(often(q, 'T')).toEqual([0, 1]); expect(q.own).toEqual({ T: [['a', 'snake-bite', 'pearl', 4]] });
   });
   it('brings the places things are thrown from, counted from every match, but no names and rounds of others', () => {
     const plant = (g: number) => ({ g, n: 1, atk: 0, site: 'A', x: 3000, y: 0, at: 40000 }), hit = (p: number, s: number, x: number) => ({ p, s, ab: 'snake-bite', t: 5000, from: [x, 0, 0], air: 1, how: 'flight', on: true, tap: null, hurt: 0 }), game = (id: string, a: string, names: string) => ({ id, n: 1, teams: [a, 'V'], names: [...names], agents: [] });

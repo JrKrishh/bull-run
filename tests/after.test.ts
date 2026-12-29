@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import type { Shape } from '../src/data.ts';
-import { five, habits, places, plantsOf, spots, wayOf, type After, type Plant, type Thrown } from '../src/after.ts';
+import { five, habits, often, onto, places, plantsOf, spots, wayOf, type After, type Plant, type Thrown } from '../src/after.ts';
 import { bolts, field, fly, type Flights, type Spec } from '../src/flight.ts';
 
 /** 40 by 10 m of level floor with 2 m of nothing around it; a wall across the middle from x = 20 to 21 m if asked for. */
@@ -39,6 +39,7 @@ describe('what is thrown at the spike', () => {
     const l = places(T, [0, 1]); expect(l.map(p => p.n)).toEqual([2, 1]); expect(l[0]).toMatchObject({ ab: 'snake-bite', site: 'A', hurt: 1, tapped: 1, who: [['a', 1], ['b', 1]], teams: ['1'] }); expect(l[0].seen).toHaveLength(2); expect(l[0].show.spike).toEqual([3050, 500]);
   });
   test('plants by team, site and latest matches', () => { expect(plantsOf(T, { team: null, site: 'A' })).toEqual([0, 1, 3]); expect(plantsOf(T, { team: '1', site: null })).toEqual([0, 1, 2]); expect(plantsOf(T, { team: '1', site: null, last: 1 })).toEqual([2]); expect(plantsOf(T, { team: '2', site: null })).toEqual([3]); });
+  test('how often a team does it at all: plants with a throw from afar, nanoswarms aside', () => { expect(T.throws.map(t => onto(T, t))).toEqual([true, true, true, false, false, true]); expect(often(T, null)).toEqual([3, 4]); expect(often(T, '1')).toEqual([2, 3]); expect(often(T, '2')).toEqual([1, 1]); expect(onto(T, thrown({ ab: 'nanoswarm' }))).toBe(false); });
   test('the five are those of the latest match', () => expect(five(T, '1').names).toEqual([...'abcdx']));
   test('spots and who plants there', () => { const l = spots(T, [0, 1, 3]); expect(l).toHaveLength(1); expect(l[0]).toMatchObject({ n: 3, who: [['a', 2], ['f', 1]] }); });
   test('where each one waits, and who throws', () => { const h = habits(T, [0, 1], [{ name: 'A Site', sup: 'A', x: 2900, y: 500 }]); expect(h.find(q => q.name === 'a')).toMatchObject({ plants: 2, planted: 2, onto: 2, hold: [['A Site', 2]], near: 1.5 }); expect(h.find(q => q.name === 'b')).toMatchObject({ plants: 0, onto: 1 }); });

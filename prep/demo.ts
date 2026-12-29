@@ -8,7 +8,7 @@ import { loadCallouts, rounds, sitesOf, type Callout } from './round.ts';
 import { loadMomentFiles } from './train.ts';
 import { packFor, planFor } from '../server/strategist.ts';
 import { callTimes, ENOUGH, known, say, type Said } from '../src/ahead.ts';
-import { five, places, plantsOf, type After } from '../src/after.ts';
+import { five, often, places, plantsOf, type After } from '../src/after.ts';
 import { ofKey, ways, type Characters, type Phase, type UsedFile, type Way } from '../src/agents.ts';
 import { context, rules, SAID } from '../src/coach.ts';
 import type { Deck, ForecastFile, GameFile, Index, NookFile } from '../src/data.ts';
@@ -54,9 +54,9 @@ export const fewNooks = (f: NookFile, teams: string[]): NookFile => { const only
 export function fewAfter(A: After, ids: Set<string>, of: string[]): After {
   const g = new Map(A.games.flatMap((q, i) => (ids.has(`${q.id}-${q.n}`) ? [i] : [])).map((i, k) => [i, k])), p = new Map(A.plants.flatMap((q, i) => (g.has(q.g) ? [i] : [])).map((i, k) => [i, k])), names = new Set([...g.keys()].flatMap(i => A.games[i].teams)), ours = new Set(of.flatMap(t => five(A, t).names)), sites = [...new Set(A.plants.map(q => q.site))].sort();
   // Where things are thrown at the spike from needs everybody's matches: counted here, with the names of these ten players only.
-  const ready = { plants: Object.fromEntries(sites.map(s => [s, plantsOf(A, { team: null, site: s }).length])), places: sites.flatMap(s => places(A, plantsOf(A, { team: null, site: s }))).filter(q => q.n >= 2 || q.who.some(([n]) => ours.has(n))).map(q => ({
+  const ready = { often: often(A, null), plants: Object.fromEntries(sites.map(s => [s, plantsOf(A, { team: null, site: s }).length])), places: sites.flatMap(s => places(A, plantsOf(A, { team: null, site: s }))).filter(q => q.n >= 2 || q.who.some(([n]) => ours.has(n))).map(q => ({
     ...q, teams: [], who: q.who.map(([n, c]): [string, number] => [ours.has(n) ? n : '', c]), seen: q.seen.flatMap(([i, n, t]): [number, number, number][] => (g.has(i) ? [[g.get(i)!, n, t]] : [])), show: { ...q.show, p: p.get(q.show.p) ?? -1 } })) };
-  return { ready, teams: Object.fromEntries(Object.entries(A.teams).filter(([id]) => names.has(id))), games: [...g.keys()].map(i => A.games[i]), plants: [...p.keys()].map(i => ({ ...A.plants[i], g: g.get(A.plants[i].g)! })), throws: A.throws.flatMap(t => (p.has(t.p) ? [{ ...t, p: p.get(t.p)! }] : [])), check: A.check };
+  return { ready, teams: Object.fromEntries(Object.entries(A.teams).filter(([id]) => names.has(id))), games: [...g.keys()].map(i => A.games[i]), plants: [...p.keys()].map(i => ({ ...A.plants[i], g: g.get(A.plants[i].g)! })), throws: A.throws.flatMap(t => (p.has(t.p) ? [{ ...t, p: p.get(t.p)! }] : [])), check: A.check, own: Object.fromEntries(of.map(t => [t, (A.own?.[t] ?? []).filter(([n]) => ours.has(n))])) };
 }
 /** What "Characters" shows of these five on this map, for every character, side, stretch and site; the rounds to watch are the packed ones. */
 export function fewUsed(F: UsedFile, ids: Set<string>, sites: string[]): UsedFile {
@@ -90,6 +90,7 @@ async function pack(): Promise<void> {
     info.packed += ids.size; info.maps[map] = { all: M.games.length, packed: ids.size }; if (info.packed > MOST) throw new Error(`${info.packed} matches: too many for a demo`);
     copy(`maps/${map}.json`); put(`nooks/${map}.json`, fewNooks(read<NookFile>(`nooks/${map}.json`), TEAMS)); for (const id of TEAMS) for (const d of ['decks', 'spots', 'profiles']) copy(`${d}/${id}__${map}.json`);
     const sites = [...new Set(sitesOf(cs).map(c => c.sup))]; put(`after/${map}.json`, fewAfter(read<After>(`after/${map}.json`), ids, TEAMS)); for (const id of TEAMS) put(`agents/${id}__${map}.json`, fewUsed(read<UsedFile>(`agents/${id}__${map}.json`), ids, sites));
+    const op = read<Record<string, unknown>>(`utility/${map}.op.json`); put(`utility/${map}.op.json`, Object.fromEntries(TEAMS.flatMap(t => (op[t] ? [[t, op[t]]] : []))));
     const { at, ...few } = fewMoments(M, ids); put(`moments/${map}.json`, few); put(`moments/${map}.bin`, at);
     const { casts, ...book } = fewUtility({ ...read<Utility>(`utility/${map}.json`), casts: new Int16Array(new Uint8Array(readFileSync(path.join(OUT, `utility/${map}.bin`))).buffer) }, ids, TEAMS, cs); put(`utility/${map}.json`, book); put(`utility/${map}.bin`, new Uint8Array(casts.buffer));
     for (const id of ids) {

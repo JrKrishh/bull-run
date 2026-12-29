@@ -29,8 +29,10 @@ export interface AfterCheck {
   burn: Record<string, number>;
 }
 export interface After { teams: Record<string, string>; games: UGame[]; plants: Plant[]; throws: Thrown[]; check: AfterCheck;
+  /** Per team: what each player threw onto the spike from afar, on every map (the same in the file of each map). */
+  own?: Record<string, [name: string, ab: string, map: string, n: number][]>;
   /** In the judges' demo: the places counted beforehand from everybody's matches, and how many plants each site had (prep/demo.ts). */
-  ready?: { places: Place[]; plants: Record<string, number> } }
+  ready?: { places: Place[]; plants: Record<string, number>; often: [number, number] } }
 
 /** Seconds from the plant to the explosion, for a whole defuse and for half of one, which is kept. */
 export const FUSE = 45, DEFUSE = 7, HALF = 3.5;
@@ -49,6 +51,12 @@ export function plantsOf(A: Pick<After, 'games' | 'plants'>, q: Want): number[] 
 
 /** One place somebody throws at the spike from: n throws, the players and teams who did, their rounds (match, round, ms after the plant), and one throw to look at, with the spike it went to. */
 export interface Place { ab: string; site: string; x: number; y: number; far: number; n: number; who: [string, number][]; teams: string[]; seen: [g: number, n: number, t: number][]; show: Thrown & { spike: [number, number] }; air: number; hurt: number; /** Seconds after the plant, the middle one. */ t: number; /** How many of them came within four seconds of a defuse start. */ tapped: number }
+/** Thrown onto the spike from afar (nanoswarms lie there before). */
+export const onto = (A: Pick<After, 'plants'>, t: Thrown) => t.on && t.ab !== 'nanoswarm' && Math.hypot(t.from[0] - A.plants[t.p].x, t.from[1] - A.plants[t.p].y) > FAR;
+/** After how many plants on this map somebody did that: one team, or everybody. */
+export function often(A: Pick<After, 'games' | 'plants' | 'throws' | 'ready'>, team: string | null): [k: number, n: number] {
+  if (!team && A.ready) return A.ready.often; const of = new Set(plantsOf(A, { team, site: null })); return [new Set(A.throws.filter(t => of.has(t.p) && onto(A, t)).map(t => t.p)).size, of.size];
+}
 const middle = (l: number[]) => l.slice().sort((a, b) => a - b)[l.length >> 1];
 /** Throws onto the spike from afar, put together by site, ability and where they were thrown from: the busiest place first. */
 export function places(A: Pick<After, 'games' | 'plants' | 'throws'>, of: number[], near = SAME): Place[] {

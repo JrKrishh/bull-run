@@ -7,7 +7,7 @@ import { next, opener, THEN, WHEN, ways as waysOf, type AgentsCheck, type Charac
 import { abilityName } from './habits.ts';
 import { KITS, OWNERS } from './kits.ts';
 import { camps, HIDDEN, inTen, placeOf } from './nooks.ts';
-import type { Sort } from './utility.ts';
+import type { Sort, Stood } from './utility.ts';
 
 export type Phase = 'defend' | 'attack' | 'plant' | 'mirror';
 export const PHASES: Record<Phase, string> = { defend: 'When they attack', attack: 'When you attack', plant: 'After the plant', mirror: 'What they will read in you' };
@@ -28,7 +28,7 @@ export interface Plan { writer: string; idea: string; calls: Call[]; check?: { w
 /** What sort of evidence this is: each play on its own, the rest by the first word of the key. */
 export const sortOf = (e: Pick<Evidence, 'key'>) => (e.key.startsWith('play:') ? e.key : e.key.split(':')[0]);
 /** What the plan takes from "Characters" and "After the plant". Any part may be missing. */
-export interface More { people?: Characters | null; used?: UsedFile | null; check?: AgentsCheck | null; after?: After | null }
+export interface More { people?: Characters | null; used?: UsedFile | null; check?: AgentsCheck | null; after?: After | null; stood?: Stood | null }
 /** five: your players, each with the character they play here. */
 export interface Pack { us: string; them: string; map: string; games: number; evidence: Evidence[]; names: string[]; places: string[]; five: { name: string; agent: string }[] }
 
@@ -204,6 +204,12 @@ export function buildPack(them: Deck, us: Deck | null, usName: string, map: MapD
     if (own.length) own.sort((a, b) => b.p + 2 * (b.p - b.usual) - (a.p + 2 * (a.p - a.usual))).slice(0, 6).forEach(h => habit('you', h));
     else mine.sort((a, b) => b.p - a.p).slice(0, 2).forEach(h => habit('you', h));
   }
+  // Where their Operator will be: an old place says little about the next match, so this leans on where everybody's stands.
+  if (more.stood) {
+    const [a, ...rest] = more.stood.places, often = a.p >= 0.5 ? 'more often than not' : a.p >= 0.35 ? 'often' : 'sometimes', at = (p: (q: typeof a) => string) => rest.map(p).join(' or ');
+    add('them', 'attack', 'opAt', `When they have the Operator on defence, expect it at ${a.name} as the round starts: ${often}.${rest.length ? ` Check ${rest.map(q => q.name).join(' and ')} too.` : ''}`, `As the barriers drop, expect their Operator at ${a.name} (${pc(a.p)})${rest.length ? `, ${at(q => `${q.name} (${pc(q.p)})`)}` : ''}. Any team's Operator is at ${a.name} in ${pc(a.usual)} of rounds.`, `Operator at ${a.name} ${pc(a.p)}`,
+      { side: 'def', p: a.p, spot: { x: a.x, y: a.y, name: a.name }, seen: more.stood.seen.flatMap(([g, k, r]) => { const i = here(g, k); return i < 0 ? [] : [[i, r, a.x, a.y, 3000] as Habit['seen'][number]]; }).sort((p, q) => p[0] - q[0]) });
+  }
   const names = [...new Set([...them.roster, ...(us?.roster ?? [])].map(p => p.name).concat(them.habits.flatMap(h => h.who ?? []), (us?.habits ?? []).flatMap(h => h.who ?? [])))];
   return { us: usName, them: them.team.name.replace(/ \(\d+\)$/, ''), map: them.map, games: them.games.length, evidence, names, places: [...new Set(map.callouts.map(c => c.name))], five: (us?.roster ?? []).map(p => ({ name: p.name, agent: titleCase(p.agent) })) };
 }
@@ -217,15 +223,18 @@ export function different(K: Pack, most = 4): Evidence[] {
 }
 
 /** The evidence a question is about, by its words: instant, and all there is without a writer. Rare words count most. */
-const SAME: [RegExp, string][] = [[/\b(?:op|awp|sniper)\b/g, 'operator'], [/\b(?:lurk\w*|flank\w*)/g, 'lurk'], [/\bpost-?plant/g, 'after plant'], [/\b(?:sentinel|setup|set-up)\w*/g, 'sets'], [/\b(?:eco|force)\w*/g, 'buys'], [/\b(?:trade|trading)\b/g, 'traded'], [/\b(?:entry|entries|duel\w*)/g, 'first fight'], [/\b(?:rotat\w+|stack\w*)/g, 'move people early'], [/\b(?:fak(?:e|es|ing)|bluff\w*)\b/g, 'show another site first'], [/\bweak\w*/g, 'lost most often']];
+const SAME: [RegExp, string][] = [[/\b(?:op|awp|sniper)\b/g, 'operator'], [/\b(?:lurk\w*|flank\w*)/g, 'lurk'], [/\bpost-?plant/g, 'after plant'], [/\b(?:sentinel|setup|set-up)\w*/g, 'sets'], [/\b(?:eco|force)\w*/g, 'buys'], [/\b(?:trade|trading)\b/g, 'traded'], [/(?<!one )\b(?:entry|entries|duel\w*)|\b(?:goe?s?|going|runs?|walks?|enters?) in first\b|\bfirst (?:one )?(?:in|on (?:the )?site)\b/g, 'goes in first first fight'], [/\bretak\w*/g, 'retake after plant'], [/\b(?:rotat\w+|stack\w*)/g, 'move people early'], [/\b(?:fak(?:e|es|ing)|bluff\w*)\b/g, 'show another site first'], [/\bweak\w*/g, 'lost most often']];
 const SKIP = new Set('player the and for are how what who when where why with they their them our you your should can could would will does did not this that from have has get gets into about against than then there most more often usually best way play team map round rounds match if we do is it in on at of to'.split(' '));
 export function search(K: Pack, question: string, most = 4): Evidence[] {
   if (/\b(?:our|us|we)\b/i.test(question) && /\b(?:habits?|patterns?|read|predict\w*|scout\w*)\b/i.test(question)) return K.evidence.filter(e => e.group === 'you' && e.key !== 'roster').slice(0, most);   // about ourselves
   const words = (s: string) => SAME.reduce((t, [a, b]) => t.replace(a, b), s.toLowerCase()).match(/[a-z0-9/]+/g)?.map(w => (w.length > 4 ? w.replace(/(?:ing|es|s)$/, '') : w)) ?? [];
-  const site = [...question.matchAll(/(?<![\w'])([A-C])(?![\w'])/g)].filter(q => q[1] !== 'A' || q.index > 0).map(q => q[1]), want = [...new Set(words(question))].filter(w => w.length > 2 && !SKIP.has(w));
-  const docs = K.evidence.map(e => ({ e, has: new Set(words(`${e.text} ${e.brief} ${e.chip} ${e.so ?? ''}`)) })), rare = (w: string) => Math.log(1 + docs.length / (1 + docs.filter(d => d.has.has(w)).length));
-  return docs.map(({ e, has: own }) => { const hit = want.filter(w => own.has(w)).reduce((s, w) => s + rare(w), 0), at = site.some(s => new RegExp(`(?<!\\w)${s}(?!\\w)`).test(e.text)); return { e, s: (e.key === 'roster' ? 0.4 : 1) * hit + (at && (hit || !want.length) ? 1 : 0) + (hit && e.group === 'them' ? 0.3 : 0) }; })
-    .filter(q => q.s > 0.9).sort((a, b) => b.s - a.s).filter((q, _, l) => q.s >= l[0].s / 2).slice(0, most).map(q => q.e);
+  // About somebody: only lines that name them, or that match in other ways too. About what we should do: their habits come second.
+  const who = K.names.filter(n => has(question, n) || (!SKIP.has(n.toLowerCase()) && has(question.toLowerCase(), n.toLowerCase()))), five = K.five.map(p => p.name), ours = who.length ? who.some(n => five.includes(n)) : /\b(?:should|we|us|our)\b/i.test(question) && !/\b(?:they|them|their)\b/i.test(question);
+  const site = [...question.matchAll(/(?<![\w'])([A-C])(?![\w'])/g)].filter(q => q[1] !== 'A' || q.index > 0).map(q => q[1]), want = [...new Set(words(question))].filter(w => w.length > 2 && !SKIP.has(w) && !(site.length && /^(?:attack|defen[ds]|defenc|hit|take|push|enter|hold)$/.test(w)));   // with a site named, the side is not what tells lines apart
+  const docs = K.evidence.map(e => ({ e, has: new Set(words(`${e.text} ${e.brief} ${e.chip} ${e.so ?? ''}${e.key.startsWith('trap:') ? ' trap' : ''}`)) })), rare = (w: string) => Math.log(1 + docs.length / (1 + docs.filter(d => d.has.has(w)).length));
+  const take = ours && /\b(?:take|attack|hit|enter|push|rush|execute|go)\b/i.test(question), any = want.some(w => docs.some(d => d.has.has(w)));
+  return docs.map(({ e, has: own }) => { const hit = want.filter(w => own.has(w)).reduce((s, w) => s + rare(w), 0), at = site.some(s => new RegExp(`(?<!\\w)${s}(?!\\w)`).test(e.text)); const of = who.length > 0 && who.some(n => has(e.text, n)); return { e, s: ((e.key === 'roster' ? (ours && e.group === 'you' ? 0.8 : 0.4) : 1) * hit + (at && (hit || !any) ? (take && e.phase === 'attack' ? 2.2 : 1) : 0) + (hit && e.group === 'them' && !ours ? 0.3 : 0) + (of ? (e.key === 'roster' ? 1 : 1.2) : 0)) * (who.length ? (of ? 1 : 0.4) : ours && e.group === 'them' && !at ? 0.6 : 1) }; })
+    .filter(q => q.s > 0.9).sort((a, b) => b.s - a.s).filter((q, _, l) => q.s >= l[0].s / 2 && !(ours && !who.length && !site.length && q.e.group === 'them' && l.filter(o => o.e.group !== 'them').length > 1)).slice(0, most).map(q => q.e);
 }
 
 // ---------- The plan without AI ----------

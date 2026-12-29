@@ -139,6 +139,18 @@ describe('the game plan', () => {
     expect(problems(K, call({ why: 'You will win this.' }))[0]).toMatch(/promises/);
     expect(problems(K, call({ title: 'Hold', do: 'Save utility.', why: 'Foes are spread thin.', cites: [id('play:arrive')] }))[0]).toMatch(/no habit of theirs/);
   });
+  it('hears who a question is about', () => {
+    const line = (id: string, group: 'them' | 'you' | 'works' | 'leans', key: string, brief: string, phase: 'defend' | 'attack' | 'mirror' | null = 'attack') => ({ id, group, key, brief, text: brief, chip: '', phase });
+    const N = { ...K, names: ['Ana', 'Bo', 'Zed'], five: [{ name: 'Ana', agent: 'Neon' }, { name: 'Bo', agent: 'Omen' }], evidence: [
+      line('T1', 'them', 'job:entry:Zed', 'Zed is the first one on the site more often than an even share.', 'defend'), line('T2', 'them', 'way:Zed', 'Attacking, Zed throws the first smoke later than other players.', 'defend'), line('T3', 'them', 'trap:Zed:shear', 'Zed puts the Shear at B Main: often.'), line('T4', 'them', 'hold:A', 'After planting A, their most used spot is A Site.', 'defend'),
+      line('T5', 'them', 'buy:pistol', 'On pistol rounds, they plant B: often.', 'defend'), line('L1', 'leans', 'play:tradeAtk', 'Keep a teammate close to whoever goes in first.'), line('Y1', 'you', 'roster', 'Your players: Ana (Neon, entry), Bo (Omen, smokes).', null), line('Y2', 'you', 'smokeDef:Bo', 'Bo throws the first smoke from B Site on defence.', 'mirror')] }, ids = (q: string) => search(N, q, 6).map(e => e.id);
+    expect(ids('Who should go in first?').slice(0, 2).sort()).toEqual(['L1', 'Y1']); expect(ids('Who is their entry?')[0]).toBe('T1'); expect(ids('What does bo do when they attack?')).toEqual(['Y2', 'Y1']); expect(ids('How do we stop Zed?').every(i => /^T[123]$/.test(i))).toBe(true);
+    expect(ids('Where are their traps?')).toEqual(['T3']); expect(ids('How do we attack B?')[0]).toBe('T3'); expect(ids('How do we retake A?')[0]).toBe('T4');
+  });
+  it('says where their Operator will be, last in the list so that nothing else moves', () => {
+    const more = { stood: { places: [{ name: 'A Site', x: 1, y: 2, p: 0.4, usual: 0.36 }, { name: 'B Site', x: 3, y: 4, p: 0.1, usual: 0.12 }], n: 13, seen: [['nowhere', 1, 3]] as [string, number, number][] } }, N = buildPack(them, team('Us', 'Ana', []), 'Us', { callouts: cs } as any, F, null, more), e = N.evidence.find(q => q.key === 'opAt')!;
+    expect(e.brief).toBe('When they have the Operator on defence, expect it at A Site as the round starts: often. Check B Site too.'); expect(e.text).toContain('A Site (40%), B Site (10%)'); expect(e.seen).toEqual([]); expect(e.side).toBe('def'); expect(N.evidence.filter(q => q !== e)).toEqual(K.evidence); expect(search(N, 'Where will their Operator be?').map(q => q.key)).toContain('opAt'); expect(plainPlan(N)).toEqual(plainPlan(K));
+  });
   it('finds our own habits when a question is about us', () => { const N = { ...K, evidence: [...K.evidence, { id: 'Y98', key: 'start:Ana:sage', group: 'you' as const, text: 'Ana sets up at A Site.', brief: 'Ana sets up at A Site.', chip: '', phase: 'mirror' as const }] }; expect(search(N, 'Which of our habits can they read?').map(e => e.id)).toEqual(['Y98']); });
   it('answers a question from the plan, and asks once more when the checker refuses', async () => {
     const sent: string[] = [], says = (...l: object[]): Writer => ({ id: 'x', name: 'x', free: true, ask: async (_, user) => { sent.push(user); return l[Math.min(sent.length, l.length) - 1]; } });
@@ -146,6 +158,11 @@ describe('the game plan', () => {
     expect((await answer(says({ answer: 'Save 73 abilities for the moment they arrive.', cites: [at] }, good), K, 'How do we hold a site?')).answer).toBe(good.answer); expect(sent).toHaveLength(2); expect(sent[1]).toContain('was refused by the fact checker');
     const tail = async (q: string) => { sent.length = 0; await answer(says(good), K, q, [mine, back]); return sent[0].slice(sent[0].indexOf(ASKED)); };
     expect(await tail('What do we do after we plant?')).toContain('speak of it: "Play it from far".'); expect(await tail('How do we retake?')).toContain('speak of it: "Retake together".'); expect(await tail('What do they buy?')).not.toContain('speak of it');
+  });
+  it('sends an answer back that swaps the sides', async () => {
+    const first = { id: 'T98', key: 'job:entry:Zed', group: 'them' as const, text: 'Zed is the first one on the site.', brief: 'Zed is the first one on the site.', chip: '', phase: 'defend' as const, side: 'atk' as const }, N = { ...K, evidence: [...K.evidence, first] };
+    const say = async (text: string) => { let n = 0; await answer({ id: 'x', name: 'x', free: true, ask: async () => { n++; return { answer: text, cites: ['T98'] }; } }, N, 'Who goes in first?'); return n; };
+    expect(await say('When we attack, Zed is the first one on the site, so follow them in.')).toBe(2); expect(await say('When they attack, Zed is the first one on the site, so be ready for them.')).toBe(1);
   });
   it('fills in a forgotten citation, but never one that puts a player somewhere else', () => {
     const c = { phase: 'attack' as const, title: 'Watch the link', do: 'Zed waits at Mid Link.', why: 'Expect that.', cites: [id('play:empty')] };

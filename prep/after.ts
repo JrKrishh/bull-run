@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { bolts, field, fly, RADIUS, type Field, type Flights } from '../src/flight.ts';
 import type { MapData } from '../src/data.ts';
-import { FAR, reaches, SAME, type After, type AfterCheck, type How, type Plant, type Thrown } from '../src/after.ts';
+import { FAR, onto, reaches, SAME, type After, type AfterCheck, type How, type Plant, type Thrown } from '../src/after.ts';
 import type { Game } from './extract.ts';
 import { shots, type Shot } from './flight.ts';
 import { listGames } from './predict.ts';
@@ -62,7 +62,9 @@ export function after(out: string) {
   for (const [map, A] of all) { const from = cut.get(map) ?? 0, l = A.throws.filter(t => t.on && t.ab !== 'nanoswarm' && Math.hypot(t.from[0] - A.plants[t.p].x, t.from[1] - A.plants[t.p].y) > FAR), name = (t: Thrown) => A.games[A.plants[t.p].g].names[t.s], close = (a: Thrown, b: Thrown) => Math.hypot(a.from[0] - b.from[0], a.from[1] - b.from[1]) <= SAME;
     for (const t of l) { const P = A.plants[t.p]; if (P.g < from) continue; const past = l.filter(e => e.ab === t.ab && A.plants[e.p].site === P.site && A.plants[e.p].g < P.g); known2.n++; if (past.some(e => close(e, t))) known2.any++; const me = past.filter(e => name(e) === name(t)), rest = past.filter(e => name(e) !== name(t)); if (!me.length || rest.length < me.length) continue; own.n++; if (me.some(e => close(e, t))) own.own++; let q = 0; for (let k = 0; k < 40; k++) { let any = false; for (let i = 0; i < me.length; i++) if (close(rest[Math.floor(rnd() * rest.length)], t)) any = true; if (any) q++; } own.others += q / 40; } }
   const check: AfterCheck = { onSpike: far, high, tap: { times: hits / usual, draws: drawn / starts, n: starts, quick: { n: quick.n, draws: quick.draws / Math.max(1, quick.n) } }, stay, worth: { n: worth.length, won: worth.reduce((s, w) => s + w[1], 0) / Math.max(1, worth.length), usual: worth.reduce((s, [k]) => { const q = state.get(k); return s + (q ? q[1] / q[0] : 0); }, 0) / Math.max(1, worth.length) }, land: { n: tap.length, early: part(tap, 0.1), middle: part(tap, 0.5), late: part(tap, 0.9) }, known: known2, own, burn: Object.fromEntries(Object.entries(burn).map(([k, l]) => [k, +part(l, 0.97).toFixed(1)])) };
-  const dir = path.join(out, 'after'); mkdirSync(dir, { recursive: true }); for (const [map, A] of all) writeFileSync(path.join(dir, `${map}.json`), JSON.stringify({ ...A, check })); return { all, check };
+  const by = new Map<string, number>(), mineOf: NonNullable<After['own']> = {}; for (const [map, A] of all) for (const t of A.throws) if (onto(A, t)) { const p = A.plants[t.p], g = A.games[p.g], k = JSON.stringify([g.teams[p.atk], g.names[t.s], t.ab, map]); by.set(k, (by.get(k) ?? 0) + 1); }
+  for (const [k, n] of by) { const [team, name, ab, map] = JSON.parse(k) as string[]; (mineOf[team] ??= []).push([name, ab, map, n]); }
+  const dir = path.join(out, 'after'); mkdirSync(dir, { recursive: true }); for (const [map, A] of all) writeFileSync(path.join(dir, `${map}.json`), JSON.stringify({ ...A, check, own: Object.fromEntries(Object.keys(A.teams).filter(id => mineOf[id]).map(id => [id, mineOf[id]])) })); return { all, check };
 }
 
 if (import.meta.main) { const t = Date.now(), { all, check } = after(path.resolve('local-data')); console.log(check); for (const [m, A] of all) { const on = A.throws.filter(q => q.on); console.log(m.padEnd(9), A.plants.length, 'plants,', A.throws.length, 'throws,', on.length, 'onto the spike', JSON.stringify(on.reduce((s: Record<string, number>, q) => ({ ...s, [q.how!]: (s[q.how!] ?? 0) + 1 }), {}))); } console.log(((Date.now() - t) / 1000).toFixed(0) + ' s'); }

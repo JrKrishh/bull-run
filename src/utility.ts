@@ -24,8 +24,10 @@ export interface UGame { id: string; n: number; date: string; patch: string; tea
 export interface URound { g: number; n: number; atk: 0 | 1; buy: [Buy, Buy]; op: [number, number]; site?: string; won?: 0 | 1 }
 /** The first fight of an Operator player: where they stood and where the enemy was. how: h, no fight, where they stood at 20 s. */
 export interface UFight { r: number; s: number; t: number; x: number; y: number; ex: number; ey: number; how: 'kill' | 'death' | 'h' }
+/** Where an Operator player stood as the barriers dropped, and the name of that place. */
+export interface UStand { r: number; s: number; x: number; y: number; at: string }
 /** casts: six numbers each, see `cast`. Games are in date order, rounds in the order of games, casts in the order of rounds. */
-export interface Utility { teams: Record<string, string>; abilities: string[]; games: UGame[]; rounds: URound[]; fights: UFight[]; casts: Int16Array; ready?: Record<string, unknown> }
+export interface Utility { teams: Record<string, string>; abilities: string[]; games: UGame[]; rounds: URound[]; fights: UFight[]; stands?: UStand[]; casts: Int16Array; ready?: Record<string, unknown> }
 /** ready: only in the demo (prep/demo.ts), which carries what was counted instead of other teams' rounds. */
 export const readyKey = (kind: string, q: { team: string; side: Side; buy?: Buy | 'all'; last?: number; patch?: string }) => `${kind} ${q.team} ${q.side} ${q.buy ?? 'all'} ${q.patch ?? q.last ?? 0}`;
 export const WIDE = 6;
@@ -115,29 +117,35 @@ interface Kept { said: number; was: number; rounds: number }
 /** What came of these numbers in later matches (prep/utility.ts): spots expected in 60% of rounds and more, by plain count (raw) and as printed (ours); spots a team uses clearly more than others; and the Operator. */
 export interface UtilityCheck {
   spots: number; rounds: number; bins: (Kept & { from: number })[]; over: { from: number; raw: Kept; ours: Kept }; more: Kept & { usual: number; beat: number; spots: number };
-  operator: { bought: Kept; time: Kept; forward: Kept; held: Kept };
+  operator: { bought: Kept; time: Kept; forward: Kept; held: Kept; /** The place an Operator was expected at most, and how often any team's Operator is there. */ stood?: Record<Side, Kept & { usual: number }> };
 }
 
 // ---------- The Operator ----------
 export const WINDOWS: [string, number, number][] = [['0 to 20 s', 0, 20], ['20 to 40 s', 20, 40], ['after 40 s', 40, 999]];
 /** Further than this from every site (cm) is a forward angle. */
 export const FORWARD = 2500;
-/** Who has it, and how often it is bought, do come back in later matches; when it fights and how far forward do not (prep/utility.ts). */
-const BOUGHT: Setting = { strength: 10, fade: 0.75, same: 0.2 }, HELD: Setting = { strength: 3, fade: 0.85, same: 0.2 };
+/** Who has it, and how often it is bought, do come back in later matches; when it fights and how far forward do not (prep/utility.ts). Where it sets up hardly does: what everybody's Operator does on the map weighs as much as 14 of their own rounds. */
+const BOUGHT: Setting = { strength: 10, fade: 0.75, same: 0.2 }, HELD: Setting = { strength: 3, fade: 0.85, same: 0.2 }, STOOD: Setting = { strength: 14, fade: 0.75, same: 0.3 };
 export interface Count { k: number; n: number; usual: number | null }
 export interface Operator {
   rounds: number; with: number;                                            // rounds asked for, and those with an Operator
   holders: { name: string; agents: string[]; k: number; n: number; p: number | null }[]; shared: { k: number; n: number };   // p: only for today's five; shared: matches in which more than one player had it, of matches with one
   buys: (Count & { buy: Buy; p: number | null })[]; times: (Count & { name: string })[]; none: Count; forward: Count;
   spots: { x: number; y: number; ex: number; ey: number; k: number; n: number; who: string; kills: number; deaths: number; seen: number[] }[]; fights: UFight[];
+  setups: (Count & { name: string; x: number; y: number; p: number; seen: number[] })[]; stands: UStand[];   // where it stands as the barriers drop, the likeliest place first
 }
 export function operator(U: Utility, q: Ask, sites: { x: number; y: number }[], R = roundsOf(U, q)): Operator {
   if (U.ready) return U.ready[readyKey('op', q)] as Operator;
   const at = nth(q.side), name = (i: number) => U.games[U.rounds[i].g].names[U.rounds[i].op[at]], has = (i: number) => U.rounds[i].op[at] >= 0, far = (f: UFight) => sites.length > 0 && Math.min(...sites.map(s => Math.hypot(s.x - f.x, s.y - f.y))) > FORWARD;
-  const wanted = R.mine.filter(i => has(i) && (!q.who || name(i) === q.who)), W = new Set(wanted), O = new Set(R.others.filter(has)), of = (S: Set<number>) => U.fights.filter(f => S.has(f.r) && U.rounds[f.r].op[at] === f.s), mine = of(W), others = of(O), enough = (n: number) => n >= ENOUGH;
+  const wanted = R.mine.filter(i => has(i) && (!q.who || name(i) === q.who)), W = new Set(wanted), O = new Set(R.others.filter(has)), of = <T extends { r: number; s: number }>(l: T[], S: Set<number>) => l.filter(f => S.has(f.r) && U.rounds[f.r].op[at] === f.s), mine = of(U.fights, W), others = of(U.fights, O), enough = (n: number) => n >= ENOUGH;
   const share = (test: (f: UFight) => boolean): Count => ({ k: mine.filter(test).length, n: mine.length, usual: enough(others.length) ? others.filter(test).length / others.length : null });
   const armed = R.mine.filter(has), per = R.games.map(g => armed.filter(i => U.rounds[i].g === g)).filter(l => l.length), latest = U.games[R.games.at(-1)!], five = latest?.names.slice(latest.teams.indexOf(q.team) * 5).slice(0, 5) ?? [];
   const holders = [...new Set(armed.map(name))].map(n => { const l = armed.filter(i => name(i) === n); return { name: n, agents: [...new Set(l.map(i => U.games[U.rounds[i].g].agents[U.rounds[i].op[at]]))], k: l.length, n: armed.length, p: five.includes(n) ? expect(per.slice(-10).map(m => ({ k: m.filter(i => name(i) === n).length, n: m.length })), 0.2, HELD) : null }; });
+  const stands = of(U.stands ?? [], W), theirs = of(U.stands ?? [], O), middle = (l: number[]) => l.sort((a, b) => a - b)[l.length >> 1];
+  const setups = !enough(theirs.length) ? [] : [...new Set([...stands, ...theirs].map(s => s.at))].map(name => {
+    const own = stands.filter(s => s.at === name), rest = theirs.filter(s => s.at === name), usual = rest.length / theirs.length, all = [...own, ...rest], in1 = (l: UStand[], g: number) => l.filter(s => U.rounds[s.r].g === g).length;
+    return { name, x: middle(all.map(s => s.x)), y: middle(all.map(s => s.y)), k: own.length, n: stands.length, usual, p: expect(R.games.map(g => ({ k: in1(own, g), n: in1(stands, g) })), usual, STOOD), seen: own.map(s => s.r).sort((a, b) => b - a) };
+  }).filter(s => s.p >= 0.05).sort((a, b) => b.p - a.p).slice(0, 6);
   const left = [...mine], spots: Operator['spots'] = [], near = (a: { x: number; y: number }, b: UFight) => Math.hypot(a.x - b.x, a.y - b.y) <= 700;
   while (spots.length < 5 && left.length) {
     let best: UFight[] = []; for (const f of left) { const l = left.filter(d => near(f, d)); if (l.length > best.length) best = l; } if (best.length < 2) break;
@@ -148,6 +156,12 @@ export function operator(U: Utility, q: Ask, sites: { x: number; y: number }[], 
   return {
     rounds: R.mine.length, with: wanted.length, holders: holders.sort((a, b) => b.k - a.k), shared: { k: per.filter(m => new Set(m.map(name)).size > 1).length, n: per.length },
     buys: BUYS.map(buy => { const n = R.mine.filter(i => U.rounds[i].buy[at] === buy), o = R.others.filter(i => U.rounds[i].buy[at] === buy); const usual = enough(o.length) ? o.filter(has).length / o.length : null; return { buy, k: n.filter(i => W.has(i)).length, n: n.length, usual, p: usual == null || !n.length ? null : expect(R.games.map(g => { const l = n.filter(i => U.rounds[i].g === g); return { k: l.filter(i => W.has(i)).length, n: l.length }; }), usual, BOUGHT) }; }),
-    times: WINDOWS.map(([name, a, b]) => ({ name, ...share(f => f.how !== 'h' && f.t >= a && f.t < b) })), none: share(f => f.how === 'h'), forward: share(far), spots: spots.sort((a, b) => b.k - a.k), fights: mine,
+    times: WINDOWS.map(([name, a, b]) => ({ name, ...share(f => f.how !== 'h' && f.t >= a && f.t < b) })), none: share(f => f.how === 'h'), forward: share(far), spots: spots.sort((a, b) => b.k - a.k), fights: mine, setups, stands,
   };
+}
+/** Where a team's Operator sets up on defence, in short, for the game plan: it does not load every ability for one line. */
+export interface Stood { places: { name: string; x: number; y: number; p: number; usual: number }[]; n: number; seen: [id: string, n: number, round: number][] }
+export function stoodOf(U: Utility, team: string): Stood | null {
+  const { setups: l } = operator(U, { team, side: 'def', buy: 'all', who: null, from: -99, to: 999, last: 16 }, []); if (!l.length || !l[0].n) return null;
+  return { places: l.slice(0, 3).map(({ name, x, y, p, usual }) => ({ name, x, y, p, usual: usual! })), n: l[0].n, seen: l[0].seen.map(i => { const r = U.rounds[i], g = U.games[r.g]; return [g.id, g.n, r.n]; }) };
 }

@@ -5,11 +5,11 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Game } from './extract.ts';
 import type { GameRef } from './predict.ts';
-import { deathTime, econ, landing, loadCallouts, posNear, rounds, sitesOf, type Callout, type Raster } from './round.ts';
+import { deathTime, econ, landing, loadCallouts, nearest, posNear, rounds, sitesOf, type Callout, type Raster } from './round.ts';
 import { attackPlan } from './strategy.ts';
-import { ABILITIES, cast, NEAR, operator, PLACED, roundsOf, SETTING, spotsOf, TURN, unlike, WIDE, type Ask, type Utility, type UtilityCheck } from '../src/utility.ts';
+import { ABILITIES, cast, NEAR, operator, PLACED, roundsOf, SETTING, spotsOf, stoodOf, TURN, unlike, WIDE, type Ask, type Side, type UStand, type Utility, type UtilityCheck } from '../src/utility.ts';
 
-type Building = Omit<Utility, 'casts'> & { casts: number[] };
+type Building = Omit<Utility, 'casts' | 'stands'> & { stands: UStand[]; casts: number[] };
 /** The agent whose abilities this player used: now and then the file has them down as somebody else. */
 export function played(g: Game, s: number): string {
   const by = new Map<string, number>(); for (const r of g.rounds) for (const c of r.casts) if (c.s === s && ABILITIES[c.ab]) by.set(ABILITIES[c.ab].agent, (by.get(ABILITIES[c.ab].agent) ?? 0) + 1); const [top] = [...by].sort((a, b) => b[1] - a[1]), said = g.players[s].agent; return top && !by.has(said) && top[1] >= 5 ? top[0] : said;
@@ -18,7 +18,7 @@ export function utility(games: GameRef[], raster: (map: string) => Raster | unde
   const all = new Map<string, Building>(), names = Object.keys(ABILITIES);
   for (const ref of games) {
     const g = ref.load(), R = raster(g.map), cs = callouts.get(g.map) ?? []; if (!R || g.teams.length !== 2) continue;
-    let U = all.get(g.map); if (!U) { U = { teams: {}, abilities: names, games: [], rounds: [], fights: [], casts: [] }; all.set(g.map, U); }
+    let U = all.get(g.map); if (!U) { U = { teams: {}, abilities: names, games: [], rounds: [], fights: [], stands: [], casts: [] }; all.set(g.map, U); }
     const order = g.teams.flatMap(t => g.players.flatMap((p, i) => (p.team === t.id ? [i] : []))), slot = new Map(order.map((s, i) => [s, i])); if (order.length !== 10) continue;
     // A few files name the wrong agent for a player: the abilities they used say who it was.
     const agents = order.map(s => played(g, s));
@@ -26,7 +26,7 @@ export function utility(games: GameRef[], raster: (map: string) => Raster | unde
     for (const { r, A, D } of rounds(g)) {
       const at = U.rounds.length, op = [A, D].map(l => l.find(s => r.gun[s] === 'operator') ?? -1); U.rounds.push({ g: U.games.length - 1, n: r.n, atk: r.atk === g.teams[0].id ? 0 : 1, buy: [econ(r, A), econ(r, D)], op: op.map(s => slot.get(s) ?? -1) as [number, number], site: attackPlan(r, A, cs, sitesOf(cs)).site ?? undefined, won: r.win === r.atk ? 1 : 0 });
       for (const s of op) {
-        if (s < 0) continue; const k = r.kills.find(q => q.k === s || q.v === s), me = slot.get(s)!, to = (v: number) => Math.round(v);
+        if (s < 0) continue; const k = r.kills.find(q => q.k === s || q.v === s), me = slot.get(s)!, to = (v: number) => Math.round(v), stood = cs.length ? posNear(r, s, 3000, 3000) : null; if (stood) U.stands.push({ r: at, s: me, x: to(stood[0]), y: to(stood[1]), at: nearest(cs, stood[0], stood[1]).name });
         if (k) U.fights.push(k.k === s ? { r: at, s: me, t: +(k.t / 1000).toFixed(1), x: to(k.kx), y: to(k.ky), ex: to(k.vx), ey: to(k.vy), how: 'kill' } : { r: at, s: me, t: +(k.t / 1000).toFixed(1), x: to(k.vx), y: to(k.vy), ex: to(k.kx), ey: to(k.ky), how: 'death' });
         else { const p = deathTime(r, s) > 20000 ? posNear(r, s, 20000, 6000) : null; if (p) U.fights.push({ r: at, s: me, t: 20, x: to(p[0]), y: to(p[1]), ex: to(p[0]), ey: to(p[1]), how: 'h' }); }
       }
@@ -40,7 +40,7 @@ export function utility(games: GameRef[], raster: (map: string) => Raster | unde
 }
 export function writeUtility(out: string, all: Map<string, Utility>) {
   const dir = path.join(out, 'utility'); mkdirSync(dir, { recursive: true });
-  for (const [map, { casts, ...rest }] of all) { writeFileSync(path.join(dir, `${map}.bin`), Buffer.from(casts.buffer, casts.byteOffset, casts.byteLength)); writeFileSync(path.join(dir, `${map}.json`), JSON.stringify(rest)); }
+  for (const [map, U] of all) { const { casts, ...rest } = U; writeFileSync(path.join(dir, `${map}.op.json`), JSON.stringify(Object.fromEntries(Object.keys(U.teams).flatMap(t => { const s = stoodOf(U, t); return s ? [[t, s]] : []; })))); writeFileSync(path.join(dir, `${map}.bin`), Buffer.from(casts.buffer, casts.byteOffset, casts.byteLength)); writeFileSync(path.join(dir, `${map}.json`), JSON.stringify(rest)); }
 }
 
 export function checkUtility(all: Map<string, Utility>, from: number, to: number, set = SETTING, every = 1): Omit<UtilityCheck, 'operator'> & { ll: number } {
@@ -60,14 +60,15 @@ export function checkUtility(all: Map<string, Utility>, from: number, to: number
 }
 /** The Operator numbers against the next match: gaps to other teams of 10 points and more (said: how large, was: how much of it came back), and the player expected to have it. */
 export function checkOperator(all: Map<string, Utility>, sites: Map<string, Callout[]>, from: number, to: number): UtilityCheck['operator'] {
-  const sum = () => ({ said: 0, was: 0, rounds: 0 }), S = { bought: sum(), time: sum(), forward: sum(), held: sum() }, gap = (b: { said: number; was: number; rounds: number }, p: number, usual: number, k: number, n: number) => { if (!n || Math.abs(p - usual) < 0.1) return; b.rounds += n; b.said += Math.abs(p - usual) * n; b.was += (k - usual * n) * Math.sign(p - usual); };
+  const sum = () => ({ said: 0, was: 0, rounds: 0 }), stood = { atk: { ...sum(), usual: 0 }, def: { ...sum(), usual: 0 } }, S = { bought: sum(), time: sum(), forward: sum(), held: sum() }, gap = (b: { said: number; was: number; rounds: number }, p: number, usual: number, k: number, n: number) => { if (!n || Math.abs(p - usual) < 0.1) return; b.rounds += n; b.said += Math.abs(p - usual) * n; b.was += (k - usual * n) * Math.sign(p - usual); };
   for (const [map, U] of all) for (let g = Math.floor(from * U.games.length); g < Math.floor(to * U.games.length); g++) for (const team of U.games[g].teams) for (const side of ['atk', 'def'] as const) {
     const q: Ask = { team, side, buy: 'all', who: null, from: -99, to: 999, last: 16, upto: g }, at = sites.get(map) ?? [], R = roundsOf(U, q); if (R.games.length < 3) continue;
     const was = operator(U, q, at, R), now = operator(U, { ...q, upto: g + 1, last: 1 }, at), full = was.buys[3], next = now.buys[3]; if (full.p != null) gap(S.bought, full.p, full.usual!, next.k, next.n);
     if (was.fights.length >= 8) { was.times.forEach((w, i) => { if (w.usual != null) gap(S.time, w.k / w.n, w.usual, now.times[i].k, now.times[i].n); }); if (was.forward.usual != null) gap(S.forward, was.forward.k / was.forward.n, was.forward.usual, now.forward.k, now.forward.n); }
+    const spot = was.setups[0], of = now.stands.length; if (spot && was.stands.length >= 5 && of) { const b = stood[side]; b.rounds += of; b.said += spot.p * of; b.usual += spot.usual! * of; b.was += now.stands.filter(s => s.at === spot.name).length; }
     const top = was.holders.filter(h => h.p != null).sort((a, b) => b.p! - a.p!)[0]; if (top && top.p! >= 0.5 && now.with && U.games[g].names.includes(top.name)) { S.held.rounds += now.with; S.held.said += top.p! * now.with; S.held.was += now.holders.find(h => h.name === top.name)?.k ?? 0; }
   }
-  const out = (b: { said: number; was: number; rounds: number }) => ({ rounds: b.rounds, said: +(b.said / Math.max(1, b.rounds)).toFixed(3), was: +(b.was / Math.max(1, b.rounds)).toFixed(3) }); return { bought: out(S.bought), time: out(S.time), forward: out(S.forward), held: out(S.held) };
+  const out = (b: { said: number; was: number; rounds: number }) => ({ rounds: b.rounds, said: +(b.said / Math.max(1, b.rounds)).toFixed(3), was: +(b.was / Math.max(1, b.rounds)).toFixed(3) }); const place = (s: Side) => ({ ...out(stood[s]), usual: +(stood[s].usual / Math.max(1, stood[s].rounds)).toFixed(3) }); return { bought: out(S.bought), time: out(S.time), forward: out(S.forward), held: out(S.held), stood: { atk: place('atk'), def: place('def') } };
 }
 /** Both checks on the latest 30% of the matches; every fourth team and side is enough for the spots. */
 export function writeUtilityCheck(out: string, all: Map<string, Utility>, callouts: Map<string, Callout[]>) {

@@ -119,7 +119,7 @@ export class MapView {
   /** Stand on a spot and look that way, walls around you; null: back to the view from above. The flat map turns into the 3D one for it. */
   async stand(at: { x: number; y: number; aim: number; tilt?: number } | null) { if (at && !this.stage) { deep = true; await this.lift(); } if (!this.stage) return; this.standing = !!at; this.stage.eye(at); this.canvas.style.cursor = at ? 'grab' : ''; this.redraw?.(); }
 
-  drawBase(opts: { labels?: boolean } = {}) {
+  drawBase(opts: { labels?: boolean; /** Names something else is about to write there. */ but?: string[] } = {}) {
     const c = this.ctx, r = this.canvas.getBoundingClientRect();
     if (this.stage) {   // the figures of this picture come from the calls that follow; the scene is drawn once they are done
       const s = this.stage; c.clearRect(0, 0, r.width, r.height); this.nth = 0; this.seen = []; s.follow(this.follow); s.begin(); if (!this.due) { this.due = true; queueMicrotask(() => { this.due = false; this.buttons.classList.toggle('play', this.seen.length > 0 && !this.canvas.classList.contains('picking')); if (this.stage) s.render(); }); }
@@ -127,6 +127,7 @@ export class MapView {
     if (opts.labels === false) return;
     c.textAlign = 'center'; c.textBaseline = 'middle';
     for (const co of this.m.callouts) {
+      if (opts.but?.includes(co.name)) continue;
       const [sx, sy] = this.toScreen(co.x, co.y);
       if (/ Site$/.test(co.name)) {
         c.font = '700 26px Bahnschrift, "Segoe UI", sans-serif'; c.fillStyle = 'rgba(232,238,245,0.20)';

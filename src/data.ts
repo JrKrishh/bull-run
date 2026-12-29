@@ -5,7 +5,7 @@ import type { Said } from './ahead.ts';
 import type { Flights } from './flight.ts';
 import type { More } from './gameplan.ts';
 import type { PlaybookCheck } from './playbook.ts';
-import type { Utility, UtilityCheck } from './utility.ts';
+import type { Stood, Utility, UtilityCheck } from './utility.ts';
 import type { Moments } from './moments.ts';
 import { unpack, unseen, type Block, type Net } from './net.ts';
 export interface Callout { name: string; sup: string; x: number; y: number }
@@ -102,7 +102,7 @@ export const loadUsed = (teamId: string, map: string) => get<UsedFile>(`/local-d
 export const loadAgentsCheck = () => get<AgentsCheck>('/local-data/agents/check.json');
 export const loadAfter = (map: string) => get<After>(`/local-data/after/${map}.json`);
 /** What the game plan takes from "Characters" and "After the plant"; a part that is not there is left out. */
-export const loadMore = async (teamId: string, map: string): Promise<More> => { const [people, used, check, after] = await Promise.all([loadCharacters(teamId), loadUsed(teamId, map), loadAgentsCheck(), loadAfter(map)].map(p => (p as Promise<unknown>).catch(() => null))) as [Characters | null, UsedFile | null, AgentsCheck | null, After | null]; return { people, used, check, after }; };
+export const loadMore = async (teamId: string, map: string): Promise<More> => { const [people, used, check, after, stood] = await Promise.all([loadCharacters(teamId), loadUsed(teamId, map), loadAgentsCheck(), loadAfter(map), get<Record<string, Stood>>(`/local-data/utility/${map}.op.json`)].map(p => (p as Promise<unknown>).catch(() => null))) as [Characters | null, UsedFile | null, AgentsCheck | null, After | null, Record<string, Stood> | null]; return { people, used, check, after, stood: stood?.[teamId] }; };
 export const loadFlights = () => get<Flights>('/local-data/flight.json');
 export const loadMap = (map: string) => get<MapData>(`/local-data/maps/${map}.json`);
 export interface GunRow { gun: string; w: number; l: number; rate: number; usual: number; est: number; edge: number; sure: number; head: number; usualHead: number; hits: number }
